@@ -32,6 +32,7 @@ export interface ReviewEntry {
   exercise_id: string
   user_id: string
   session_date: string
+  is_superset?: boolean
   sets: ReviewSet[]
 }
 
@@ -73,6 +74,12 @@ export function guessLoadType(name: string): LoadType | null {
   if (/bulgar|goblet|gobelet|hack/.test(n) && !/barre|barbell/.test(n)) return null
   if (/barre|barbell|squat|souleve de terre|deadlift|developpe (couche|militaire)|bench press|hip thrust/.test(n)) return 'barbell'
   return null
+}
+
+// No load is the body weight, and a negative one the help of a band: both are normal there
+function isBodyweight(name: string): boolean {
+  const n = normalizeName(name)
+  return /traction|pull up|chin up|pompe|push up|\bdips?\b|abdos?|suspendu|muscle up/.test(n) && !/machine|poulie|assis/.test(n)
 }
 
 export function effectiveLoadType(ex: { name: string; load_type?: string | null }): LoadType | null {
@@ -194,7 +201,8 @@ function strengthIssues(exercise: ReviewExercise, entries: ReviewEntry[]): Revie
   const allSets = entries.flatMap(e => e.sets)
   const repsValues = allSets.filter(s => s.reps).map(s => s.reps!)
   const usualReps = repsValues.length ? median(repsValues) : 0
-  const usuallyLoaded = allSets.filter(s => s.weight_kg).length > repsValues.length / 2
+  const bodyweight = isBodyweight(exercise.name)
+  const usuallyLoaded = !bodyweight && allSets.filter(s => s.weight_kg).length > repsValues.length / 2
 
   // 1. Whole sessions noted with the other convention
   const points = makePoints(entries, e => Math.max(...e.sets.map(s => s.weight_kg ?? 0)))
@@ -271,7 +279,7 @@ function strengthIssues(exercise: ReviewExercise, entries: ReviewEntry[]): Revie
         continue
       }
       // One fix at a time per set: its repetitions are checked once the load is corrected
-      if (isConverted) continue
+      if (isConverted || (bodyweight && w < 0)) continue
       if (usual && usual > 25 && near(reps, usual) && Math.abs(w - usualReps) <= 4) {
         issues.push(issue('swapped', entry, [s], 'Charge et répétitions sans doute inversées',
           Number.isInteger(w) ? [toChange(s, { reps: w, weight_kg: reps })] : null))

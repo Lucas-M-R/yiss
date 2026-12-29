@@ -26,7 +26,7 @@ export function buildAiPrompt(exercises: ReviewExercise[], entries: ReviewEntry[
     const type = ex.load_type ?? 'inconnu'
     const header = `## ${exerciseRef(ex)} | ${ex.name} | ${ex.category} | charge: ${type}${effectiveLoadType(ex) === 'barbell' ? ` (barre ${ex.bar_weight_kg} kg)` : ''} | ${own.length} lignes, ${shown.length} affichées`
     return [header, ...lineRefs(shown, userIds).map(({ entry, ref }) =>
-      `${ref} ${entry.session_date} : ${entry.sets.map((s) => {
+      `${ref} ${entry.session_date}${entry.is_superset ? ' (superset)' : ''} : ${entry.sets.map((s) => {
         const value = s.reps == null && s.weight_kg == null && s.duration_sec != null
           ? `${s.duration_sec}s`
           : `${s.reps ?? '?'}x${s.weight_kg ?? '?'}`
@@ -41,7 +41,8 @@ Conventions voulues :
 - dumbbell (haltères) : poids d'UN haltère. Erreur fréquente : les deux additionnés.
 - other : poids affiché (machine, poulie, lest).
 
-Chaque ligne = une séance, séries au format répétitions x kg, dans l'ordre. "?" = valeur manquante, ⚠ = ligne jugée suspecte par l'app (elle peut se tromper).
+Chaque ligne = une séance, séries au format répétitions x kg, dans l'ordre. "?" = valeur manquante, ⚠ = ligne jugée suspecte par l'app (elle peut se tromper), (superset) = fait en superset : une charge plus légère y est normale.
+Tractions, pompes, dips : 0 ou "?" = poids du corps, une charge négative = aide d'un élastique. Ce ne sont pas des erreurs.
 
 Propose :
 1. des intitulés clairs et homogènes en français (matériel précisé s'il est connu), la catégorie et le type de charge ;
@@ -150,8 +151,8 @@ export function parseAiReply(text: string, exercises: ReviewExercise[], entries:
       const { set_number: _, ...set } = sets[0]!
       const reps = item.reps ?? set.reps
       const kg = item.kg ?? set.weight_kg
-      const valid = (v: unknown, max: number) => v === null || (typeof v === 'number' && v >= 0 && v <= max)
-      if (valid(reps, 1000) && (reps === null || Number.isInteger(reps)) && valid(kg, 1000)) {
+      const valid = (v: unknown, max: number, min = 0) => v === null || (typeof v === 'number' && v >= min && v <= max)
+      if (valid(reps, 1000) && (reps === null || Number.isInteger(reps)) && valid(kg, 1000, Math.min(0, set.weight_kg ?? 0))) {
         changes = [{ ...set, reps: reps as number | null, weight_kg: kg as number | null, review_status: null }]
       }
     }

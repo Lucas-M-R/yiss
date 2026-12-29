@@ -116,11 +116,14 @@ NUXT_OAUTH_GOOGLE_CLIENT_SECRET=
 4. **Domaine Resend** — En mode test, les emails ne sont envoyés qu'à l'adresse vérifiée dans Resend. Il faut vérifier un domaine pour envoyer à n'importe quelle adresse.
 5. **Migration `003_enable_rls.sql` à appliquer** — Active RLS sur toutes les tables (alertes du Security Advisor Supabase). À exécuter dans le SQL Editor ; vérifier avant que `NUXT_SUPABASE_SERVICE_KEY` est bien la clé `service_role`, sinon l'app ne voit plus aucune donnée.
 6. **Migration `004_exercise_review.sql` à appliquer** — Sans elle, `/exercises/review` et `/exercises/[id]` affichent un message d'erreur ; le reste de l'app fonctionne.
+7. **Migration `006_superset.sql` à appliquer AVANT de déployer le code qui l'utilise** — Sans elle, reprendre une séance et `/exercises/review` échouent.
 
 ### Conventions de charge
 
 - `exercises.load_type` : `barbell` = poids **total, barre incluse** (`bar_weight_kg`, 20 par défaut ; 0 = poids inconnu, on note seulement les disques des deux côtés) ; `dumbbell` = poids d'**un** haltère ; `other` = poids affiché ; `null` = supposé d'après le nom
 - `session_sets.review_status` : `ok` = valeur confirmée ; `excluded` = gardée mais hors de `exercise_stats`. Remis à `null` par un trigger quand la série est ressaisie
+- `session_exercises.is_superset` : exercice fait en superset ce jour-là (pastille en séance, filtre dans les stats). Porté par la séance, pas par l'intitulé : ne pas créer d'exercice « Superset … »
+- Tractions, pompes, dips : 0 kg ou vide = poids du corps, charge négative = aide d'un élastique ; jamais signalés comme anomalies
 - PostgREST plafonne chaque réponse à 1000 lignes sans erreur : passer par `fetchAll` (`server/utils/duo.ts`) pour lire un historique
 - `create or replace view exercise_stats` efface `security_invoker` : le remettre à chaque fois
 

@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const supabase = useSupabaseClient()
   const { data: sessions, error } = await supabase
     .from('sessions')
-    .select('id, session_date, program_day_id, session_exercises(exercise_id, sets_count, sort_order)')
+    .select('id, session_date, program_day_id, session_exercises(exercise_id, sets_count, sort_order, is_superset)')
     .in('id', [targetId, sourceId])
     .in('created_by', await getDuoIds(supabase, session.user.id))
   if (error) throw createError({ statusCode: 500, message: error.message })
@@ -38,7 +38,8 @@ export default defineEventHandler(async (event) => {
       session_id: target.id,
       exercise_id: e.exercise_id,
       sets_count: e.sets_count,
-      sort_order: lastOrder + 1 + i
+      sort_order: lastOrder + 1 + i,
+      is_superset: e.is_superset
     })))
     if (insertError) throw createError({ statusCode: 500, message: insertError.message })
   }

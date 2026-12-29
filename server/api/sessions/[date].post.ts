@@ -60,18 +60,19 @@ export default defineEventHandler(async (event) => {
     // Same exercises, order and number of sets as the copied session (set values are not copied)
     const { data: sourceExercises, error: readError } = await supabase
       .from('session_exercises')
-      .select('exercise_id, sets_count, sort_order')
+      .select('exercise_id, sets_count, sort_order, is_superset')
       .eq('session_id', source.id)
       .order('sort_order')
     if (readError) await failAndRollback(readError.message)
 
     if (sourceExercises?.length) {
       const { error: copyError } = await supabase.from('session_exercises').insert(
-        sourceExercises.map((se: { exercise_id: string; sets_count: number; sort_order: number }) => ({
+        sourceExercises.map(se => ({
           session_id: newSession.id,
           exercise_id: se.exercise_id,
           sets_count: se.sets_count,
-          sort_order: se.sort_order
+          sort_order: se.sort_order,
+          is_superset: se.is_superset
         }))
       )
       if (copyError) await failAndRollback(copyError.message)

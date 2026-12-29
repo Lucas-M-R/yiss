@@ -48,6 +48,7 @@ interface StatRow {
   max_weight: number
   total_reps: number
   volume: number
+  is_superset?: boolean | null
 }
 
 interface UserMe {
@@ -122,12 +123,29 @@ const statsQuery = computed(() => {
 })
 
 const {
-  data: stats,
+  data: allStats,
   pending: statsPending,
   refresh: refreshStats,
 } = await useFetch<StatRow[]>('/api/stats', { query: statsQuery })
 
 // useFetch auto-watches the reactive query — no manual watch needed
+
+// Supersets are lighter: they can be hidden, or looked at on their own
+type SupersetFilter = 'all' | 'without' | 'only'
+const supersetFilter = ref<SupersetFilter>('all')
+const supersetOptions: { value: SupersetFilter; label: string }[] = [
+  { value: 'all', label: 'Tout' },
+  { value: 'without', label: 'Sans superset' },
+  { value: 'only', label: 'Superset' },
+]
+watch(selectedExerciseId, () => { supersetFilter.value = 'all' })
+
+const hasSuperset = computed(() => (allStats.value ?? []).some(r => r.is_superset))
+const stats = computed(() => {
+  const rows = allStats.value ?? []
+  if (!selectedExerciseId.value || supersetFilter.value === 'all') return rows
+  return rows.filter(r => !!r.is_superset === (supersetFilter.value === 'only'))
+})
 
 // ---------------------------------------------------------------------------
 // Summary cards (only when exercise is selected)
@@ -163,6 +181,7 @@ interface ExerciseSummary {
   exercise_name: string
   last_date: string
   last_max_weight: number
+  last_is_superset: boolean
 }
 
 const exerciseList = computed((): ExerciseSummary[] => {
@@ -177,6 +196,7 @@ const exerciseList = computed((): ExerciseSummary[] => {
         exercise_name: row.exercise_name,
         last_date: row.session_date,
         last_max_weight: row.max_weight,
+        last_is_superset: !!row.is_superset,
       })
     }
   }
@@ -221,6 +241,8 @@ function buildChartData(rows: StatRow[], field: 'max_weight' | 'volume') {
       // Category x axis: chart.js parses string x at runtime, but its Point type only allows numbers
       data: sorted.map(r => ({ x: r.session_date, y: r[field] ?? 0 })) as unknown as Point[],
       borderColor: color,
+      pointStyle: sorted.map(r => r.is_superset ? 'triangle' as const : 'circle' as const),
+      pointRadius: sorted.map(r => r.is_superset ? 6 : 3),
       backgroundColor: bgColor,
       tension: 0.3,
     }
@@ -369,6 +391,20 @@ const hasChartData = computed(() => (stats.value ?? []).length > 0)
       <!-- Exercise selected view                                            -->
       <!-- ---------------------------------------------------------------- -->
       <template v-if="selectedExerciseId">
+        <div v-if="hasSuperset || supersetFilter !== 'all'" class="flex gap-1">
+          <button
+            v-for="opt in supersetOptions"
+            :key="opt.value"
+            class="flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors"
+            :class="supersetFilter === opt.value
+              ? 'bg-violet-600 text-white'
+              : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-white'"
+            @click="supersetFilter = opt.value"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+
         <!-- Summary cards -->
         <div v-if="summaryStats" class="grid grid-cols-2 gap-3">
           <!-- Charge max -->
@@ -429,6 +465,7 @@ const hasChartData = computed(() => (stats.value ?? []).length > 0)
           <UCard class="bg-zinc-900 border border-zinc-800">
             <template #header>
               <p class="text-sm font-semibold text-zinc-300">Charge max (kg)</p>
+              <p v-if="stats.some(r => r.is_superset)" class="text-xs text-zinc-500">▲ séance en superset</p>
             </template>
             <div class="h-[250px] md:h-[350px]">
               <ClientOnly>
@@ -512,6 +549,7 @@ const hasChartData = computed(() => (stats.value ?? []).length > 0)
                       <span v-if="ex.last_max_weight" class="ml-2 text-violet-400">
                         · {{ formatWeight(ex.last_max_weight) }}
                       </span>
+                      <UBadge v-if="ex.last_is_superset" size="sm" variant="soft" class="ml-2">Superset</UBadge>
                     </p>
                   </div>
                   <UIcon name="i-lucide-chevron-right" class="text-zinc-600 flex-shrink-0 text-sm" />

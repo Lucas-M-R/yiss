@@ -35,6 +35,7 @@ interface SessionExercise {
   sets_count: number
   sort_order: number
   notes: string | null
+  is_superset: boolean
   sets: SessionSet[]
 }
 
@@ -680,6 +681,17 @@ function toggleExerciseNotes(sessionExerciseId: string) {
   openExerciseNotes.value = new Set(openExerciseNotes.value)
 }
 
+async function toggleSuperset(ex: SessionExercise) {
+  const is_superset = !ex.is_superset
+  ex.is_superset = is_superset
+  try {
+    await $fetch(`/api/session-exercises/${ex.id}`, { method: 'PATCH', body: { is_superset } })
+  } catch (e: any) {
+    ex.is_superset = !is_superset
+    useToast().add({ title: 'Superset non enregistré', description: e?.data?.message ?? e?.message, color: 'error' })
+  }
+}
+
 async function saveExerciseNotes(sessionExerciseId: string, notes: string) {
   await $fetch(`/api/session-exercises/${sessionExerciseId}`, {
     method: 'PATCH',
@@ -1189,7 +1201,16 @@ function onCardioInput(
                       <span v-if="loadHint(ex.exercise)" class="block font-normal text-[10px] text-zinc-500">{{ loadHint(ex.exercise) }}</span>
                     </span>
                     <button
-                      class="ml-auto flex-shrink-0 transition-colors"
+                      class="ml-auto flex-shrink-0 px-1.5 py-0.5 rounded-full border text-[10px] leading-none transition-colors"
+                      :class="ex.is_superset ? 'border-violet-500 bg-violet-500/20 text-violet-300' : 'border-zinc-700 text-zinc-500 hover:text-zinc-300'"
+                      title="Fait en superset"
+                      :aria-pressed="ex.is_superset"
+                      @click="toggleSuperset(ex)"
+                    >
+                      Superset
+                    </button>
+                    <button
+                      class="flex-shrink-0 transition-colors"
                       :class="openExerciseNotes.has(ex.id) || ex.notes ? 'text-violet-400' : 'text-zinc-600 hover:text-zinc-400'"
                       title="Commentaire"
                       @click="toggleExerciseNotes(ex.id)"

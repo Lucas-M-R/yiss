@@ -58,7 +58,9 @@ async function merge() {
           :key="`${entry.session_exercise_id}:${entry.user_id}`"
           class="px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800"
         >
-          <p class="text-xs text-zinc-500 mb-1.5">{{ formatShortDate(entry.session_date) }} · {{ userName(entry.user_id) }}</p>
+          <p class="text-xs text-zinc-500 mb-1.5">{{ formatShortDate(entry.session_date) }} · {{ userName(entry.user_id) }}
+            <UBadge v-if="entry.is_superset" size="sm" variant="soft" class="ml-1">Superset</UBadge>
+          </p>
           <div class="flex flex-wrap gap-1.5">
             <UButton
               v-for="set in entry.sets"

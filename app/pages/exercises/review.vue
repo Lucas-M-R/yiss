@@ -193,7 +193,7 @@ function describeChange(c: SetChange, entry: ReviewEntry) {
           </div>
 
           <div v-for="issue in g.issues" :key="issue.key" class="p-3 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
-            <p class="text-xs text-zinc-500">{{ formatShortDate(issue.entry.session_date) }} · {{ userName(issue.entry.user_id) }}</p>
+            <p class="text-xs text-zinc-500">{{ formatShortDate(issue.entry.session_date) }} · {{ userName(issue.entry.user_id) }}{{ issue.entry.is_superset ? ' · superset' : '' }}</p>
             <p class="text-sm text-amber-400">{{ issue.message }}</p>
             <div class="flex flex-wrap gap-1.5">
               <UButton
@@ -230,7 +230,7 @@ function describeChange(c: SetChange, entry: ReviewEntry) {
               </span>
               <span v-if="loadHint(ex)" class="block text-xs font-normal text-zinc-500">{{ loadHint(ex) }}</span>
               <span v-for="entry in lastEntries(ex.id)" :key="entry.user_id" class="block text-xs font-normal text-zinc-400">
-                {{ userName(entry.user_id) }}, {{ formatShortDate(entry.session_date) }} : <span class="text-zinc-200">{{ entry.sets.filter(hasValues).map(formatSet).join(' · ') }}</span>
+                {{ userName(entry.user_id) }}, {{ formatShortDate(entry.session_date) }}{{ entry.is_superset ? ' (superset)' : '' }} : <span class="text-zinc-200">{{ entry.sets.filter(hasValues).map(formatSet).join(' · ') }}</span>
               </span>
               <span v-if="!lastEntries(ex.id).length" class="block text-xs font-normal text-zinc-500">Aucune série saisie</span>
             </span>

@@ -136,7 +136,8 @@ async function seedDemoData(supabase: Db) {
       session_id: sessionIdByDate.get(p.date)!,
       exercise_id: exerciseIds[k],
       sets_count: 3,
-      sort_order: i
+      sort_order: i,
+      is_superset: k === 'curl' && (p.week === 2 || p.week === 4)
     }))))
     .select('id, session_id, exercise_id'), 'exercices des séances')!
 

@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     fetchAll((from, to) => {
       const query = supabase
         .from('session_sets')
-        .select('id, session_exercise_id, user_id, set_number, reps, weight_kg, duration_sec, review_status, session_exercises!inner(exercise_id, sessions!inner(session_date))')
+        .select('id, session_exercise_id, user_id, set_number, reps, weight_kg, duration_sec, review_status, session_exercises!inner(exercise_id, is_superset, sessions!inner(session_date))')
         .in('user_id', duo)
         .order('id')
         .range(from, to)
@@ -35,6 +35,7 @@ export default defineEventHandler(async (event) => {
       user_id,
       exercise_id: session_exercises.exercise_id,
       session_date: session_exercises.sessions.session_date,
+      is_superset: session_exercises.is_superset,
       sets: []
     }
     entry.sets.push({ ...set, review_status: set.review_status as ReviewStatus })

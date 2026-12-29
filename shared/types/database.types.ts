@@ -313,6 +313,7 @@ export type Database = {
           sets_count: number
           sort_order: number
           notes: string | null
+          is_superset: boolean
         }
         Insert: {
           id?: string
@@ -321,6 +322,7 @@ export type Database = {
           sets_count?: number
           sort_order?: number
           notes?: string | null
+          is_superset?: boolean
         }
         Update: {
           id?: string
@@ -329,6 +331,7 @@ export type Database = {
           sets_count?: number
           sort_order?: number
           notes?: string | null
+          is_superset?: boolean
         }
         Relationships: [
           {
@@ -413,6 +416,7 @@ export type Database = {
           volume: number | null
           total_sets: number | null
           total_reps: number | null
+          is_superset: boolean | null
         }
         Relationships: [
           {

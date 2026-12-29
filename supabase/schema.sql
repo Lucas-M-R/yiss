@@ -126,7 +126,8 @@ create table session_exercises (
   exercise_id  uuid not null references exercises(id) on delete cascade,
   sets_count   int not null default 3,
   sort_order   int not null default 0,
-  notes        text
+  notes        text,
+  is_superset  boolean not null default false
 );
 
 -- =============================================================================
@@ -240,7 +241,8 @@ select
   max(ss.weight_kg)                                        as max_weight,
   sum(ss.reps * ss.weight_kg)                              as volume,
   count(*)                                                 as total_sets,
-  sum(ss.reps)                                             as total_reps
+  sum(ss.reps)                                             as total_reps,
+  bool_or(se.is_superset)                                  as is_superset
 from public.session_sets ss
 join public.session_exercises se on se.id = ss.session_exercise_id
 join public.sessions s            on s.id  = se.session_id

@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
   const updates: TablesUpdate<'session_exercises'> = {}
   if (body.sets_count !== undefined) updates.sets_count = body.sets_count
   if (body.notes !== undefined) updates.notes = body.notes
+  if (typeof body.is_superset === 'boolean') updates.is_superset = body.is_superset
 
   if (Object.keys(updates).length === 0)
     throw createError({ statusCode: 400, message: 'Aucun champ à mettre à jour' })
