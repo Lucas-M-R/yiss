@@ -9,11 +9,13 @@ export interface ReviewData {
 // History of the exercises (of one, when an id is given) and the actions to clean it
 export async function useExerciseReview(exerciseId?: string) {
   const toast = useToast()
-  const { data, error, refresh } = await useFetch<ReviewData>('/api/exercises/review', {
+  const request = useFetch<ReviewData>('/api/exercises/review', {
     query: exerciseId ? { exercise_id: exerciseId } : {}
   })
+  // Before the await: hooks registered after it would not be bound to the page
   const { register } = usePageRefresh()
-  register(refresh)
+  onMounted(() => register(request.refresh))
+  const { data, error, refresh } = await request
 
   const busy = ref(false)
 

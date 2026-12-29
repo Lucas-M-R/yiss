@@ -69,6 +69,8 @@ export function guessLoadType(name: string): LoadType | null {
   const n = normalizeName(name)
   if (/haltere|dumbbell|\bdb\b/.test(n)) return 'dumbbell'
   if (/machine|poulie|smith|presse|leg press|leg curl|leg extension|tirage|cable|traction|\bdips?\b|pompe|gainage|kettlebell/.test(n)) return 'other'
+  // Dumbbell, kettlebell, bar or machine: the name alone doesn't tell
+  if (/bulgar|goblet|gobelet|hack/.test(n) && !/barre|barbell/.test(n)) return null
   if (/barre|barbell|squat|souleve de terre|deadlift|developpe (couche|militaire)|bench press|hip thrust/.test(n)) return 'barbell'
   return null
 }
@@ -80,11 +82,12 @@ export function effectiveLoadType(ex: { name: string; load_type?: string | null 
 export function loadHint(ex: { name: string; category: string; load_type?: string | null; bar_weight_kg?: number }): string | null {
   if (ex.category === 'cardio') return null
   const type = effectiveLoadType(ex)
+  const guessed = ex.load_type ? '' : ' (supposé)'
   if (type === 'barbell') {
     // A bar of 0 kg means that its weight is unknown: only the plates are counted
-    return ex.bar_weight_kg === 0 ? 'Disques des deux côtés, sans la barre' : `Total, barre incluse (${ex.bar_weight_kg ?? 20} kg)`
+    return (ex.bar_weight_kg === 0 ? 'Disques des deux côtés, sans la barre' : `Total, barre incluse (${ex.bar_weight_kg ?? 20} kg)`) + guessed
   }
-  if (type === 'dumbbell') return 'Poids d’un seul haltère'
+  if (type === 'dumbbell') return `Poids d’un seul haltère${guessed}`
   return null
 }
 
@@ -96,7 +99,7 @@ function looksWithoutBar(points: Point[], p: Point, bar: number): boolean {
   const byDate = [...points].sort((a, b) => a.time - b.time)
   const i = byDate.indexOf(p)
   return [byDate[i - 1], byDate[i + 1]].every(o =>
-    o && Math.abs(o.time - p.time) <= NEIGHBOUR_DAYS * DAY && Math.abs(o.value - (p.value + bar)) <= 2.5)
+    o && Math.abs(o.time - p.time) <= NEIGHBOUR_DAYS * DAY && similarReps(o, p) && Math.abs(o.value - (p.value + bar)) <= 2.5)
 }
 
 export const sideToTotal = (weight: number, bar: number) => round(2 * weight + bar)
@@ -122,6 +125,12 @@ function median(values: number[]): number {
 const near = (a: number, b: number) => Math.abs(a - b) <= TOLERANCE * b
 
 interface Point { entry: ReviewEntry; time: number; value: number }
+
+// Heavy and light sessions may alternate: only sessions with about as many repetitions
+// on their heaviest set tell whether a load is unusual
+const SIMILAR_REPS = 3
+const topReps = (p: Point) => Math.max(0, ...p.entry.sets.filter(s => s.weight_kg === Math.max(...p.entry.sets.map(o => o.weight_kg ?? 0))).map(s => s.reps ?? 0))
+const similarReps = (a: Point, b: Point) => Math.abs(topReps(a) - topReps(b)) <= SIMILAR_REPS
 
 function neighbours(points: Point[], p: Point): Point[] {
   return points
@@ -195,15 +204,23 @@ function strengthIssues(exercise: ReviewExercise, entries: ReviewEntry[]): Revie
     for (const p of points) {
       const open = p.entry.sets.filter(s => s.weight_kg && s.review_status !== 'ok')
       const top = p.entry.sets.find(s => s.weight_kg === p.value)!
-      if (top.review_status === 'ok' || !supportsConversion(p.value, convert(p.value), neighbours(points, p))) continue
+      const comparable = neighbours(points.filter(o => o === p || similarReps(o, p)), p)
+      if (top.review_status === 'ok' || !supportsConversion(p.value, convert(p.value), comparable)) continue
       converted.set(p, convert(p.value))
-      issues.push(issue(
-        loadType === 'barbell' ? 'one_side' : 'both_dumbbells', p.entry, open,
-        loadType === 'barbell'
-          ? `Sans doute un seul côté : 2 × ${p.value}${bar ? ` + barre de ${bar}` : ''} = ${convert(p.value)} kg`
-          : `Sans doute les deux haltères additionnés : ${p.value} ÷ 2 = ${convert(p.value)} kg`,
-        open.map(s => toChange(s, { weight_kg: convert(s.weight_kg!) }))
-      ))
+      // A warm-up with the empty bar is a total already
+      const wrong = open.filter(s => s.weight_kg === p.value || loadType !== 'barbell' || !bar || s.weight_kg !== bar)
+      // Exactly half or double may be a light or heavy session, and only the heaviest load was compared
+      const plainRatio = loadType === 'dumbbell' || !bar
+      const doubt = plainRatio ? ` Ou séance plus ${loadType === 'dumbbell' ? 'lourde' : 'légère'} ?` : ''
+      issues.push({
+        ...issue(
+          loadType === 'barbell' ? 'one_side' : 'both_dumbbells', p.entry, wrong,
+          loadType === 'barbell'
+            ? `Sans doute un seul côté : 2 × ${p.value}${bar ? ` + barre de ${bar}` : ''} = ${convert(p.value)} kg.${doubt}`
+            : `Sans doute les deux haltères additionnés : ${p.value} ÷ 2 = ${convert(p.value)} kg.${doubt}`,
+          wrong.map(s => toChange(s, { weight_kg: convert(s.weight_kg!) }))),
+        unsure: plainRatio || open.some(s => s.weight_kg !== p.value)
+      })
     }
   }
   // Compare what remains with the values as they will be once converted
@@ -253,6 +270,8 @@ function strengthIssues(exercise: ReviewExercise, entries: ReviewEntry[]): Revie
         }
         continue
       }
+      // One fix at a time per set: its repetitions are checked once the load is corrected
+      if (isConverted) continue
       if (usual && usual > 25 && near(reps, usual) && Math.abs(w - usualReps) <= 4) {
         issues.push(issue('swapped', entry, [s], 'Charge et répétitions sans doute inversées',
           Number.isInteger(w) ? [toChange(s, { reps: w, weight_kg: reps })] : null))
@@ -263,8 +282,9 @@ function strengthIssues(exercise: ReviewExercise, entries: ReviewEntry[]): Revie
         issues.push(issue('high', entry, [s], `${reps} répétitions, contre ${usualReps} d’habitude`, fix))
         continue
       }
-      if (isConverted) continue
 
+      // Another close session at that load: heavy and light sessions alternate
+      if (usual && others.some(o => near(o.value, w))) continue
       if (usual ? w > 1.8 * usual && w - usual >= 10 : w > 400) {
         issues.push(issue('high', entry, [s],
           usual ? `${w} kg, contre ${usual} kg sur les séances proches` : `${w} kg : valeur très élevée`,
@@ -326,8 +346,9 @@ const ALIASES: [RegExp, string][] = [
   [/\bbarbell\b/g, 'barre'],
   [/\bpresse a cuisses?\b|\bleg presse\b/g, 'leg press']
 ]
-// "incliné" and "décliné" are two exercises, not a typo
-const VARIANTS = ['incline', 'decline', 'assis', 'debout', 'avant', 'arriere']
+// "incliné" and "décliné" are two exercises, not a typo. Compared as beginnings of words
+const VARIANTS = ['incline', 'decline', 'assi', 'debout', 'avant', 'arriere', 'adduct', 'abduct', 'intern', 'extern']
+const variantOf = (token: string) => VARIANTS.find(v => token.startsWith(v))
 
 function nameTokens(name: string): string[] {
   let n = normalizeName(name)
@@ -348,7 +369,7 @@ function editDistance(a: string, b: string): number {
 }
 
 function isTypo(a: string, b: string): boolean {
-  if (VARIANTS.includes(a) && VARIANTS.includes(b)) return false
+  if (variantOf(a) && variantOf(b) && variantOf(a) !== variantOf(b)) return false
   const length = Math.min(a.length, b.length)
   return length >= 4 && editDistance(a, b) <= (length >= 7 ? 2 : 1)
 }
@@ -369,9 +390,15 @@ export function areSimilarNames(a: string, b: string): boolean {
   return [...left, ...right].every(t => t === 'barre')
 }
 
-export function findDuplicates<T extends { id: string; name: string; category: string }>(exercises: T[]): [T, T][] {
+// Barbell and dumbbell versions are two exercises, unless they have the very same name
+function differentLoads(a: { name: string; load_type?: string | null }, b: { name: string; load_type?: string | null }): boolean {
+  const [left, right] = [effectiveLoadType(a), effectiveLoadType(b)]
+  return !!left && !!right && left !== right && normalizeName(a.name) !== normalizeName(b.name)
+}
+
+export function findDuplicates<T extends { id: string; name: string; category: string; load_type?: string | null }>(exercises: T[]): [T, T][] {
   return exercises.flatMap((a, i) => exercises
     .slice(i + 1)
-    .filter(b => a.category === b.category && areSimilarNames(a.name, b.name))
+    .filter(b => a.category === b.category && areSimilarNames(a.name, b.name) && !differentLoads(a, b))
     .map((b): [T, T] => [a, b]))
 }

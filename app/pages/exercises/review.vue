@@ -179,7 +179,7 @@ function describeChange(c: SetChange, entry: ReviewEntry) {
             <NuxtLink :to="`/exercises/${g.exercise.id}`" class="min-w-0">
               <span class="block font-medium text-white truncate">{{ g.exercise.name }}</span>
               <span v-if="loadHint(g.exercise)" class="block text-xs text-zinc-500">
-                {{ loadHint(g.exercise) }}{{ g.exercise.load_type ? '' : ' (supposé)' }}
+                {{ loadHint(g.exercise) }}
               </span>
             </NuxtLink>
             <UButton v-if="g.fixes.length > 1" size="xs" class="flex-shrink-0" :loading="busy" @click="applyChanges(g.fixes)">

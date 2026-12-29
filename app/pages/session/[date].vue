@@ -191,9 +191,11 @@ const exerciseOptions = computed(() =>
   filteredExercises.value.map(e => ({ label: e.name, value: e.id }))
 )
 
-const canCreateExercise = computed(() =>
-  exerciseSearch.value.trim().length > 0 && filteredExercises.value.length === 0
-)
+// Close names are shown first, but a different exercise can still be created
+const canCreateExercise = computed(() => {
+  const name = normalizeName(exerciseSearch.value)
+  return exerciseSearch.value.trim().length > 0 && !allExercises.value.some(e => normalizeName(e.name) === name)
+})
 
 // ---------------------------------------------------------------------------
 // Data fetching
@@ -1468,7 +1470,7 @@ function onCardioInput(
           <div class="space-y-1.5">
             <label class="text-xs text-zinc-400 font-medium">Exercice</label>
             <USelect
-              v-if="!canCreateExercise"
+              v-if="filteredExercises.length"
               v-model="selectedExerciseId"
               :items="exerciseOptions"
               value-key="value"
@@ -1477,7 +1479,7 @@ function onCardioInput(
               class="w-full"
             />
             <UButton
-              v-else
+              v-if="canCreateExercise"
               icon="i-lucide-plus"
               color="primary"
               variant="outline"
@@ -1485,7 +1487,7 @@ function onCardioInput(
               :loading="creatingExercise"
               @click="createExerciseFromSearch"
             >
-              Ajouter « {{ exerciseSearch.trim() }} »
+              {{ filteredExercises.length ? 'Créer quand même' : 'Créer' }} « {{ exerciseSearch.trim() }} »
             </UButton>
           </div>
 

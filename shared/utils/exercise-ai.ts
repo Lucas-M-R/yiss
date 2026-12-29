@@ -138,7 +138,8 @@ export function parseAiReply(text: string, exercises: ReviewExercise[], entries:
     if (sets.some(s => touched.has(s.id))) { reject(item.ref, 'série déjà corrigée par une autre proposition'); continue }
 
     const convert = (fn: (w: number) => number): SetChange[] => sets
-      .filter(s => s.weight_kg)
+      // A set excluded on purpose stays so, unless it is the one targeted
+      .filter(s => s.weight_kg && (item.serie != null || s.review_status !== 'excluded'))
       .map(({ set_number: _, ...s }) => ({ ...s, weight_kg: fn(s.weight_kg!), review_status: null }))
     let changes: SetChange[] = []
     if (item.action === 'un_cote_vers_total') changes = convert(w => sideToTotal(w, exercise.bar_weight_kg))

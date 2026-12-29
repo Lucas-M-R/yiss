@@ -199,7 +199,7 @@ revoke all on all tables in schema public from anon, authenticated;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 
 -- =============================================================================
--- GESTION DES EXERCICES (= migrations/004_exercise_review.sql)
+-- GESTION DES EXERCICES (= migrations/004_exercise_review.sql et 005_keep_review_status.sql)
 -- =============================================================================
 -- Convention de saisie de la charge :
 --   barbell  = poids total, barre incluse   dumbbell = poids d'UN haltère
@@ -213,11 +213,13 @@ alter table public.exercises add column if not exists bar_weight_kg numeric(5,2)
 alter table public.session_sets add column if not exists review_status text
   check (review_status in ('ok', 'excluded'));
 
--- Une série ressaisie n'a plus été vérifiée : son statut ne vaut plus
+-- Une série ressaisie en séance n'a plus été vérifiée : son statut ne vaut plus.
+-- Une correction (apply_set_corrections) choisit elle-même le statut : il est gardé.
 create or replace function public.reset_set_review() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if new.review_status is not distinct from old.review_status
+  if current_setting('spor.keep_review_status', true) is distinct from 'on'
+     and new.review_status is not distinct from old.review_status
      and (new.reps, new.weight_kg, new.duration_sec) is distinct from (old.reps, old.weight_kg, old.duration_sec)
   then
     new.review_status := null;
@@ -282,12 +284,14 @@ language plpgsql set search_path = '' as $$
 declare
   updated integer;
 begin
+  perform set_config('spor.keep_review_status', 'on', true);
   update public.session_sets ss
   set reps = c.reps, weight_kg = c.weight_kg, duration_sec = c.duration_sec, review_status = c.review_status
   from jsonb_to_recordset(changes)
     as c(id uuid, reps int, weight_kg numeric, duration_sec int, review_status text)
   where ss.id = c.id and ss.user_id = any(allowed_user_ids);
   get diagnostics updated = row_count;
+  perform set_config('spor.keep_review_status', '', true);
   if updated <> jsonb_array_length(changes) then
     raise exception 'Certaines séries sont introuvables : aucune correction appliquée';
   end if;
