@@ -381,6 +381,20 @@ async function logout() {
     <section class="space-y-2">
       <p class="text-xs text-zinc-500 uppercase tracking-wide font-medium px-1">Données</p>
       <UCard class="bg-zinc-900 border border-zinc-800 divide-y divide-zinc-800">
+        <NuxtLink to="/exercises" class="flex items-center justify-between py-3 px-1 hover:bg-zinc-800/50 rounded transition">
+          <div class="flex items-center gap-3">
+            <UIcon name="i-lucide-dumbbell" class="text-zinc-400" />
+            <span class="text-white text-sm">Gérer les exercices</span>
+          </div>
+          <UIcon name="i-lucide-chevron-right" class="text-zinc-600" />
+        </NuxtLink>
+        <NuxtLink to="/exercises/review" class="flex items-center justify-between py-3 px-1 hover:bg-zinc-800/50 rounded transition">
+          <div class="flex items-center gap-3">
+            <UIcon name="i-lucide-list-checks" class="text-zinc-400" />
+            <span class="text-white text-sm">Vérifier et corriger les données</span>
+          </div>
+          <UIcon name="i-lucide-chevron-right" class="text-zinc-600" />
+        </NuxtLink>
         <NuxtLink to="/import" class="flex items-center justify-between py-3 px-1 hover:bg-zinc-800/50 rounded transition">
           <div class="flex items-center gap-3">
             <UIcon name="i-lucide-upload" class="text-zinc-400" />

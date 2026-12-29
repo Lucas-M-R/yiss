@@ -129,7 +129,7 @@ Agrège charge max, volume, sets et reps par (user, exercice, date)
 ## Règles métier
 
 - Une séance est **unique par date par utilisateur** (contrainte SQL)
-- Un exercice global (`created_by = null`) est visible par tous, non supprimable
+- Un exercice global (`created_by = null`) est visible par tous et modifiable (sauf compte démo) ; un exercice utilisé ne se supprime pas, il se fusionne
 - Un programme partagé (`is_shared = true`) est visible par le partenaire
 - Les deux partenaires contribuent leurs séries dans la même `session_exercises`
 - L'invitation expire après 7 jours

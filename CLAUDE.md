@@ -29,7 +29,9 @@ app/
     auth/verify.vue    # Page de callback pour magic link
     index.vue          # Dashboard : séance du jour, semaine, stats rapides
     session/[date].vue # Séance : exercices + séries par utilisateur + partenaire
-    exercises/         # Liste et création d'exercices
+    exercises/index.vue   # Bibliothèque : créer, renommer, type de charge
+    exercises/[id].vue    # Historique d'un exercice : corriger des séries, fusionner
+    exercises/review.vue  # Vérification : anomalies, doublons, passe IA par copier-coller
     programs/          # Programmes d'entraînement (jours + exercices)
     stats/             # Graphiques de progression
     settings/          # Profil utilisateur
@@ -55,11 +57,15 @@ server/
     sessions/          # CRUD séances par date
     session-exercises/ # PATCH/DELETE exercices dans une séance
     sets.post.ts       # Création de séries
+    sets/corrections.post.ts # Correction groupée de séries (tout ou rien)
     stats/             # Statistiques agrégées
     import.post.ts     # Import de données
     invitations/       # Invitation partenaire
   utils/
     supabase.ts        # Singleton client Supabase (service role), typé avec Database
+shared/utils/
+  exercise-review.ts   # Détection des valeurs suspectes et des doublons (fonctions pures)
+  exercise-ai.ts       # Texte pour le chat IA et lecture stricte de sa réponse
 shared/types/
   database.types.ts    # Types de la base (format `supabase gen types`) — à régénérer après tout changement de schéma
   auth.d.ts            # Forme de session.user (nuxt-auth-utils)
@@ -108,6 +114,14 @@ NUXT_OAUTH_GOOGLE_CLIENT_SECRET=
 3. **Auth Google : problème Firefox** — Google OAuth fonctionne sur Chromium mais pas sur Firefox. Désactivé pour l'instant.
 4. **Domaine Resend** — En mode test, les emails ne sont envoyés qu'à l'adresse vérifiée dans Resend. Il faut vérifier un domaine pour envoyer à n'importe quelle adresse.
 5. **Migration `003_enable_rls.sql` à appliquer** — Active RLS sur toutes les tables (alertes du Security Advisor Supabase). À exécuter dans le SQL Editor ; vérifier avant que `NUXT_SUPABASE_SERVICE_KEY` est bien la clé `service_role`, sinon l'app ne voit plus aucune donnée.
+6. **Migration `004_exercise_review.sql` à appliquer** — Sans elle, `/exercises/review` et `/exercises/[id]` affichent un message d'erreur ; le reste de l'app fonctionne.
+
+### Conventions de charge
+
+- `exercises.load_type` : `barbell` = poids **total, barre incluse** (`bar_weight_kg`, 20 par défaut) ; `dumbbell` = poids d'**un** haltère ; `other` = poids affiché ; `null` = supposé d'après le nom
+- `session_sets.review_status` : `ok` = valeur confirmée ; `excluded` = gardée mais hors de `exercise_stats`. Remis à `null` par un trigger quand la série est ressaisie
+- PostgREST plafonne chaque réponse à 1000 lignes sans erreur : passer par `fetchAll` (`server/utils/duo.ts`) pour lire un historique
+- `create or replace view exercise_stats` efface `security_invoker` : le remettre à chaque fois
 
 ### Configuration Magic Link (Resend)
 

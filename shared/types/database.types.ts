@@ -98,6 +98,8 @@ export type Database = {
           name: string
           category: string
           created_by: string | null
+          load_type: string | null
+          bar_weight_kg: number
           created_at: string | null
         }
         Insert: {
@@ -105,6 +107,8 @@ export type Database = {
           name: string
           category?: string
           created_by?: string | null
+          load_type?: string | null
+          bar_weight_kg?: number
           created_at?: string | null
         }
         Update: {
@@ -112,6 +116,8 @@ export type Database = {
           name?: string
           category?: string
           created_by?: string | null
+          load_type?: string | null
+          bar_weight_kg?: number
           created_at?: string | null
         }
         Relationships: [
@@ -351,6 +357,7 @@ export type Database = {
           weight_kg: number | null
           duration_sec: number | null
           rest_sec: number | null
+          review_status: string | null
           created_at: string | null
         }
         Insert: {
@@ -362,6 +369,7 @@ export type Database = {
           weight_kg?: number | null
           duration_sec?: number | null
           rest_sec?: number | null
+          review_status?: string | null
           created_at?: string | null
         }
         Update: {
@@ -373,6 +381,7 @@ export type Database = {
           weight_kg?: number | null
           duration_sec?: number | null
           rest_sec?: number | null
+          review_status?: string | null
           created_at?: string | null
         }
         Relationships: [
@@ -417,7 +426,14 @@ export type Database = {
       }
     }
     Functions: {
-      [_ in never]: never
+      apply_set_corrections: {
+        Args: { changes: Json; allowed_user_ids: string[] }
+        Returns: number
+      }
+      merge_exercises: {
+        Args: { target_id: string; source_ids: string[] }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

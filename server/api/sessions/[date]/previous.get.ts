@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 
   const { data, error } = await supabase
     .from('sessions')
-    .select('id, session_date, exercises:session_exercises(sets_count, sort_order, exercise:exercise_id(name))')
+    .select('id, session_date, exercises:session_exercises(exercise_id, sets_count, sort_order, exercise:exercise_id(name))')
     .in('session_date', sameWeekdayDates)
     .in('created_by', userIds)
     .order('session_date', { ascending: false })
@@ -44,6 +44,6 @@ export default defineEventHandler(async (event) => {
     session_date: previous.session_date,
     exercises: [...previous.exercises]
       .sort((a, b) => a.sort_order - b.sort_order)
-      .map(e => ({ name: (e.exercise as unknown as { name: string } | null)?.name ?? '', sets_count: e.sets_count }))
+      .map(e => ({ exercise_id: e.exercise_id, name: (e.exercise as unknown as { name: string } | null)?.name ?? '', sets_count: e.sets_count }))
   }
 })
