@@ -57,6 +57,12 @@ export function normalizeName(name: string): string {
   return name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 }
 
+// Search: ignores case, accents and punctuation, and accepts the words in any order
+export function matchesSearch(name: string, search: string): boolean {
+  const target = normalizeName(name)
+  return normalizeName(search).split(' ').every(word => target.includes(word))
+}
+
 export function guessLoadType(name: string): LoadType | null {
   const n = normalizeName(name)
   if (/haltere|dumbbell|\bdb\b/.test(n)) return 'dumbbell'

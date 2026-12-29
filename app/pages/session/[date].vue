@@ -184,9 +184,7 @@ const programDayOptions = computed(() => {
 })
 
 const filteredExercises = computed(() => {
-  const q = exerciseSearch.value.trim().toLowerCase()
-  if (!q) return allExercises.value
-  return allExercises.value.filter(e => e.name.toLowerCase().includes(q))
+  return allExercises.value.filter(e => matchesSearch(e.name, exerciseSearch.value))
 })
 
 const exerciseOptions = computed(() =>

@@ -130,6 +130,23 @@ async function setPassword() {
   }
 }
 
+// Demo account: /login redirects when logged in, so its data is reset from here too
+const { data: demo } = await useFetch<{ enabled: boolean }>('/api/auth/demo')
+const canResetDemo = computed(() => demo.value?.enabled && profile.value?.id === 'demo-user')
+const isResettingDemo = ref(false)
+
+async function resetDemo() {
+  isResettingDemo.value = true
+  try {
+    await $fetch('/api/auth/demo', { method: 'POST', body: { reset: true } })
+    toast.add({ title: 'Données démo réinitialisées', color: 'success' })
+  } catch (err: any) {
+    toast.add({ title: 'Réinitialisation impossible', description: err?.data?.message ?? err?.message, color: 'error' })
+  } finally {
+    isResettingDemo.value = false
+  }
+}
+
 // Logout
 async function logout() {
   await clear()
@@ -411,6 +428,18 @@ async function logout() {
         </div>
       </UCard>
     </section>
+
+    <UButton
+      v-if="canResetDemo"
+      block
+      color="warning"
+      variant="soft"
+      icon="i-lucide-flask-conical"
+      :loading="isResettingDemo"
+      @click="resetDemo"
+    >
+      Réinitialiser les données démo
+    </UButton>
 
     <!-- Logout -->
     <UButton

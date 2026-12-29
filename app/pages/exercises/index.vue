@@ -15,10 +15,7 @@ const search = ref('')
 
 const filtered = computed(() => {
   if (!exercises.value) return []
-  const q = search.value.toLowerCase().trim()
-  return q
-    ? exercises.value.filter((e: any) => e.name.toLowerCase().includes(q))
-    : exercises.value
+  return exercises.value.filter((e: any) => matchesSearch(e.name, search.value))
 })
 
 const byCategory = computed(() => {
