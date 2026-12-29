@@ -57,10 +57,12 @@ export function normalizeName(name: string): string {
   return name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 }
 
-// Search: ignores case, accents and punctuation, and accepts the words in any order
+// Search: ignores case, accents and punctuation, and accepts the words in any order.
+// Near-identical names match too ("Squats" finds "Squat"), so that the exercise is found
+// rather than created a second time.
 export function matchesSearch(name: string, search: string): boolean {
   const target = normalizeName(name)
-  return normalizeName(search).split(' ').every(word => target.includes(word))
+  return normalizeName(search).split(' ').every(word => target.includes(word)) || areSimilarNames(name, search)
 }
 
 export function guessLoadType(name: string): LoadType | null {
@@ -321,7 +323,8 @@ const ALIASES: [RegExp, string][] = [
   [/\bsdt\b|\bdeadlift\b/g, 'souleve terre'],
   [/\bdm\b/g, 'developpe militaire'],
   [/\bdumbbells?\b|\bdb\b/g, 'haltere'],
-  [/\bbarbell\b/g, 'barre']
+  [/\bbarbell\b/g, 'barre'],
+  [/\bpresse a cuisses?\b|\bleg presse\b/g, 'leg press']
 ]
 // "incliné" and "décliné" are two exercises, not a typo
 const VARIANTS = ['incline', 'decline', 'assis', 'debout', 'avant', 'arriere']
@@ -354,6 +357,7 @@ function isTypo(a: string, b: string): boolean {
 export function areSimilarNames(a: string, b: string): boolean {
   const left = nameTokens(a)
   const right = nameTokens(b)
+  if (left.join('') === right.join('')) return true // "pull over" and "pullover"
   for (const same of [(x: string, y: string) => x === y, isTypo]) {
     for (const token of [...left]) {
       const match = right.findIndex(t => same(token, t))

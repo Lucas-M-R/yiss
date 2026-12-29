@@ -412,6 +412,10 @@ async function createExerciseFromSearch() {
     allExercises.value.push(created)
     selectedExerciseId.value = created.id
     exerciseSearch.value = ''
+  } catch (e: any) {
+    toast.add({ title: 'Exercice non créé', description: e?.data?.message ?? e?.message, color: 'error' })
+    // My partner may have just created it: show it
+    await fetchExercises()
   } finally {
     creatingExercise.value = false
   }
