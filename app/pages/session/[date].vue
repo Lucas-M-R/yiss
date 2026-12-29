@@ -12,6 +12,8 @@ interface Exercise {
   id: string
   name: string
   category: string // 'strength' | 'cardio' | ...
+  load_type?: string | null
+  bar_weight_kg?: number
 }
 
 interface SessionSet {
@@ -117,7 +119,7 @@ const selectedProgramDayId = ref<string | null>(null)
 interface PreviousSession {
   id: string
   session_date: string
-  exercises: { name: string; sets_count: number }[]
+  exercises: { exercise_id: string; name: string; sets_count: number }[]
 }
 const previousSession = ref<PreviousSession | null>(null)
 const copyingPrevious = ref(false)
@@ -182,18 +184,18 @@ const programDayOptions = computed(() => {
 })
 
 const filteredExercises = computed(() => {
-  const q = exerciseSearch.value.trim().toLowerCase()
-  if (!q) return allExercises.value
-  return allExercises.value.filter(e => e.name.toLowerCase().includes(q))
+  return allExercises.value.filter(e => matchesSearch(e.name, exerciseSearch.value))
 })
 
 const exerciseOptions = computed(() =>
   filteredExercises.value.map(e => ({ label: e.name, value: e.id }))
 )
 
-const canCreateExercise = computed(() =>
-  exerciseSearch.value.trim().length > 0 && filteredExercises.value.length === 0
-)
+// Close names are shown first, but a different exercise can still be created
+const canCreateExercise = computed(() => {
+  const name = normalizeName(exerciseSearch.value)
+  return exerciseSearch.value.trim().length > 0 && !allExercises.value.some(e => normalizeName(e.name) === name)
+})
 
 // ---------------------------------------------------------------------------
 // Data fetching
@@ -222,6 +224,8 @@ async function fetchSession() {
   try {
     sessionData.value = await $fetch<SessionData>(`/api/sessions/${date.value}`)
     if (!sessionData.value?.session) await fetchPreviousSession()
+    // Still offered once the session is started, without delaying it
+    else fetchPreviousSession()
     // Fetch last sets for all exercises in parallel
     const exercises = sessionData.value?.session?.exercises ?? []
     await Promise.all(exercises.map(ex => fetchLastSets(ex.exercise_id, ex.id)))
@@ -336,6 +340,59 @@ async function startSession(copyFromSessionId?: string) {
   }
 }
 
+// Exercises of the previous session that are not in this one yet
+const missingFromPrevious = computed(() => {
+  const present = new Set(sortedExercises.value.map(e => e.exercise_id))
+  return previousSession.value?.exercises.filter(e => !present.has(e.exercise_id)) ?? []
+})
+
+async function importPrevious() {
+  if (!session.value || !previousSession.value || copyingPrevious.value) return
+  copyingPrevious.value = true
+  try {
+    const { added } = await $fetch<{ added: number }>(`/api/sessions/${date.value}/import`, {
+      method: 'POST',
+      body: { session_id: session.value.id, from_session_id: previousSession.value.id }
+    })
+    toast.add({ title: `${added} exercice${added > 1 ? 's ajoutés' : ' ajouté'}`, color: 'success' })
+    await refreshSession()
+  } catch (e: any) {
+    toast.add({ title: 'Reprise impossible', description: e?.data?.message ?? e?.message, color: 'error' })
+  } finally {
+    copyingPrevious.value = false
+  }
+}
+
+const showDeleteSession = ref(false)
+const deletingSession = ref(false)
+
+const hasEnteredSets = computed(() =>
+  sortedExercises.value.some(ex => ex.sets.some(s => s.reps != null || s.weight_kg != null || s.duration_sec != null))
+)
+
+async function deleteSession() {
+  if (!session.value || deletingSession.value) return
+  deletingSession.value = true
+  try {
+    // Nothing may be saved into the session once it's gone
+    await flushPendingSaves()
+    await $fetch(`/api/sessions/${date.value}`, { method: 'DELETE', query: { id: session.value.id } })
+    for (const timers of [saveTimers, setsCountTimers, exerciseNotesTimers]) {
+      timers.forEach(t => clearTimeout(t))
+      timers.clear()
+    }
+    if (sessionNotesTimer.value) clearTimeout(sessionNotesTimer.value)
+    failedSaves.value = new Set()
+    showDeleteSession.value = false
+    toast.add({ title: 'Séance supprimée', color: 'success' })
+    await fetchSession()
+  } catch (e: any) {
+    toast.add({ title: 'Suppression impossible', description: e?.data?.message ?? e?.message, color: 'error' })
+  } finally {
+    deletingSession.value = false
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Exercise management
 // ---------------------------------------------------------------------------
@@ -357,6 +414,10 @@ async function createExerciseFromSearch() {
     allExercises.value.push(created)
     selectedExerciseId.value = created.id
     exerciseSearch.value = ''
+  } catch (e: any) {
+    toast.add({ title: 'Exercice non créé', description: e?.data?.message ?? e?.message, color: 'error' })
+    // My partner may have just created it: show it
+    await fetchExercises()
   } finally {
     creatingExercise.value = false
   }
@@ -931,6 +992,16 @@ function onCardioInput(
         <p class="text-xs text-zinc-500 uppercase tracking-wide">Séance</p>
         <h2 class="text-xl font-bold text-white">{{ formattedDate }}</h2>
       </div>
+      <UButton
+        v-if="session && !loading"
+        icon="i-lucide-trash-2"
+        variant="ghost"
+        color="neutral"
+        size="sm"
+        class="ml-auto"
+        aria-label="Supprimer la séance"
+        @click="showDeleteSession = true"
+      />
     </div>
 
     <!-- Loading skeleton -->
@@ -1003,6 +1074,24 @@ function onCardioInput(
 
     <!-- Session exists -->
     <div v-else class="space-y-4">
+      <!-- Started by hand instead of repeating the previous session: still possible -->
+      <div v-if="previousSession && missingFromPrevious.length" class="max-w-2xl mx-auto space-y-1">
+        <UButton
+          block
+          size="sm"
+          color="primary"
+          variant="soft"
+          icon="i-lucide-repeat"
+          :loading="copyingPrevious"
+          @click="importPrevious"
+        >
+          {{ previousSessionLabel }}
+        </UButton>
+        <p class="text-xs text-zinc-500">
+          Ajoute {{ missingFromPrevious.map(e => `${e.name} (${e.sets_count})`).join(' · ') }}. Ce qui est déjà saisi ne change pas.
+        </p>
+      </div>
+
       <!-- Exercise table — horizontally scrollable on mobile -->
       <div class="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900">
         <table class="min-w-full text-sm">
@@ -1095,7 +1184,10 @@ function onCardioInput(
                     >
                       <UIcon name="i-lucide-x" class="text-xs" />
                     </button>
-                    <span class="font-medium text-white text-xs leading-tight">{{ ex.exercise.name }}</span>
+                    <span class="font-medium text-white text-xs leading-tight">
+                      {{ ex.exercise.name }}
+                      <span v-if="loadHint(ex.exercise)" class="block font-normal text-[10px] text-zinc-500">{{ loadHint(ex.exercise) }}</span>
+                    </span>
                     <button
                       class="ml-auto flex-shrink-0 transition-colors"
                       :class="openExerciseNotes.has(ex.id) || ex.notes ? 'text-violet-400' : 'text-zinc-600 hover:text-zinc-400'"
@@ -1323,7 +1415,24 @@ function onCardioInput(
       </div>
     </div>
 
-    <!-- Add exercise modal -->
+    <!-- Delete session confirmation -->
+    <UModal v-model:open="showDeleteSession" title="Supprimer la séance ?">
+      <template #body>
+        <p class="text-sm text-zinc-300">
+          La séance du {{ formattedDate.toLowerCase() }} et ses {{ sortedExercises.length }} exercice(s) seront supprimés{{ partner ? `, pour toi et pour ${partner.display_name}` : '' }}.
+        </p>
+        <p v-if="hasEnteredSets" class="mt-2 text-sm text-amber-400">
+          Les séries déjà saisies seront définitivement perdues.
+        </p>
+      </template>
+      <template #footer>
+        <div class="flex gap-2 justify-end w-full">
+          <UButton variant="ghost" color="neutral" :disabled="deletingSession" @click="showDeleteSession = false">Annuler</UButton>
+          <UButton color="error" icon="i-lucide-trash-2" :loading="deletingSession" @click="deleteSession">Supprimer</UButton>
+        </div>
+      </template>
+    </UModal>
+
     <!-- Delete exercise confirmation -->
     <UModal
       :open="exerciseToDelete !== null"
@@ -1346,6 +1455,7 @@ function onCardioInput(
       </template>
     </UModal>
 
+    <!-- Add exercise modal -->
     <UModal v-model:open="showAddModal" title="Ajouter un exercice">
       <template #body>
         <div class="space-y-4 p-1">
@@ -1360,7 +1470,7 @@ function onCardioInput(
           <div class="space-y-1.5">
             <label class="text-xs text-zinc-400 font-medium">Exercice</label>
             <USelect
-              v-if="!canCreateExercise"
+              v-if="filteredExercises.length"
               v-model="selectedExerciseId"
               :items="exerciseOptions"
               value-key="value"
@@ -1369,7 +1479,7 @@ function onCardioInput(
               class="w-full"
             />
             <UButton
-              v-else
+              v-if="canCreateExercise"
               icon="i-lucide-plus"
               color="primary"
               variant="outline"
@@ -1377,7 +1487,7 @@ function onCardioInput(
               :loading="creatingExercise"
               @click="createExerciseFromSearch"
             >
-              Ajouter « {{ exerciseSearch.trim() }} »
+              {{ filteredExercises.length ? 'Créer quand même' : 'Créer' }} « {{ exerciseSearch.trim() }} »
             </UButton>
           </div>
 

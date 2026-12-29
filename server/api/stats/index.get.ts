@@ -1,4 +1,5 @@
 import { useSupabaseClient } from '../../utils/supabase'
+import { fetchAll } from '../../utils/duo'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -29,6 +30,8 @@ export default defineEventHandler(async (event) => {
     .select('*')
     .in('user_id', allowedUserIds)
     .order('session_date', { ascending: true })
+    // Unique together, as reading by pages requires
+    .order('user_id').order('exercise_id')
 
   if (query.exercise_id) q = q.eq('exercise_id', query.exercise_id as string)
   if (query.user_id) q = q.eq('user_id', query.user_id as string)
@@ -45,7 +48,5 @@ export default defineEventHandler(async (event) => {
     q = q.in('session_date', programSessions?.map(s => s.session_date) ?? [])
   }
 
-  const { data, error } = await q
-  if (error) throw createError({ statusCode: 500, message: error.message })
-  return data
+  return await fetchAll((from, to) => q.range(from, to))
 })

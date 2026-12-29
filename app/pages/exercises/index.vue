@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { LoadType } from '~~/shared/utils/exercise-review'
+
 definePageMeta({
   layout: 'default',
   middleware: 'auth'
@@ -13,10 +15,7 @@ const search = ref('')
 
 const filtered = computed(() => {
   if (!exercises.value) return []
-  const q = search.value.toLowerCase().trim()
-  return q
-    ? exercises.value.filter((e: any) => e.name.toLowerCase().includes(q))
-    : exercises.value
+  return exercises.value.filter((e: any) => matchesSearch(e.name, search.value))
 })
 
 const byCategory = computed(() => {
@@ -35,8 +34,9 @@ const categoryLabel: Record<string, string> = {
 
 // ── Create / edit modal ───────────────────────────────────────────────────────
 const modalOpen = ref(false)
+const emptyForm = () => ({ name: '', category: 'strength', load_type: null, bar_weight_kg: 20 })
 const editingId = ref<string | null>(null)
-const form = ref({ name: '', category: 'strength' })
+const form = ref<{ name: string; category: string; load_type: LoadType | null; bar_weight_kg: number }>(emptyForm())
 const saving = ref(false)
 
 const categoryOptions = [
@@ -47,15 +47,28 @@ const categoryOptions = [
 function openModal() {
   if (saving.value) return
   editingId.value = null
-  form.value = { name: '', category: 'strength' }
+  form.value = emptyForm()
   modalOpen.value = true
 }
 
 function openEditModal(ex: any) {
   if (saving.value) return
   editingId.value = ex.id
-  form.value = { name: ex.name, category: ex.category === 'cardio' ? 'cardio' : 'strength' }
+  form.value = {
+    name: ex.name,
+    category: ex.category === 'cardio' ? 'cardio' : 'strength',
+    load_type: ex.load_type ?? null,
+    bar_weight_kg: ex.bar_weight_kg ?? 20
+  }
   modalOpen.value = true
+}
+
+// Only what changed: a plain rename keeps working before the 004 migration is applied
+function changedFields(id: string) {
+  const current = exercises.value?.find(e => e.id === id) as Record<string, unknown> | undefined
+  const { name, ...rest } = form.value
+  const changed = Object.entries(rest).filter(([k, v]) => v !== (current?.[k] ?? emptyForm()[k as keyof typeof rest]))
+  return { name, ...Object.fromEntries(changed) }
 }
 
 async function submitExercise() {
@@ -67,7 +80,7 @@ async function submitExercise() {
     if (id) {
       await $fetch(`/api/exercises/${id}`, {
         method: 'PATCH',
-        body: { name: form.value.name },
+        body: changedFields(id),
       })
     } else {
       await $fetch('/api/exercises', {
@@ -110,6 +123,10 @@ async function deleteExercise(id: string) {
       </UButton>
     </div>
 
+    <UButton to="/exercises/review" block color="primary" variant="soft" icon="i-lucide-list-checks">
+      Vérifier et corriger les données
+    </UButton>
+
     <!-- Search -->
     <UInput
       v-model="search"
@@ -131,16 +148,11 @@ async function deleteExercise(id: string) {
               :key="ex.id"
               class="flex items-center justify-between px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800"
             >
-              <div class="flex items-center gap-3 min-w-0">
-                <span class="font-medium text-white truncate">{{ ex.name }}</span>
-                <UBadge
-                  :label="ex.created_by ? 'Personnel' : 'Global'"
-                  :color="ex.created_by ? 'primary' : 'neutral'"
-                  variant="subtle"
-                  size="xs"
-                />
-              </div>
-              <div v-if="ex.created_by" class="flex items-center gap-1 flex-shrink-0">
+              <NuxtLink :to="`/exercises/${ex.id}`" class="flex-1 min-w-0">
+                <span class="block font-medium text-white truncate">{{ ex.name }}</span>
+                <span v-if="loadHint(ex)" class="block text-xs text-zinc-500 truncate">{{ loadHint(ex) }}</span>
+              </NuxtLink>
+              <div class="flex items-center gap-1 flex-shrink-0">
                 <UButton
                   icon="i-lucide-pencil"
                   size="xs"
@@ -192,16 +204,21 @@ async function deleteExercise(id: string) {
           </UFormField>
           <UFormField
             label="Catégorie"
-            :help="editingId ? 'Non modifiable : les séries déjà saisies en dépendent.' : undefined"
+            :help="editingId ? 'Modifiable tant qu’aucune série n’est saisie dans l’autre format.' : undefined"
           >
             <USelect
-              :disabled="!!editingId"
               v-model="form.category"
               :items="categoryOptions"
               value-key="value"
               class="w-full"
             />
           </UFormField>
+          <LoadTypeField
+            v-if="form.category === 'strength'"
+            v-model:load-type="form.load_type"
+            v-model:bar-weight="form.bar_weight_kg"
+            :name="form.name"
+          />
         </div>
       </template>
       <template #footer>

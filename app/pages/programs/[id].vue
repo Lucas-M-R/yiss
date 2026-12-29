@@ -111,10 +111,7 @@ const addingEx = ref(false)
 
 const filteredExercises = computed(() => {
   if (!allExercises.value) return []
-  const q = exSearch.value.toLowerCase().trim()
-  return q
-    ? allExercises.value.filter((e: any) => e.name.toLowerCase().includes(q))
-    : allExercises.value
+  return allExercises.value.filter((e: any) => matchesSearch(e.name, exSearch.value))
 })
 
 const exerciseOptions = computed(() =>

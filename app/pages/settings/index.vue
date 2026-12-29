@@ -130,6 +130,23 @@ async function setPassword() {
   }
 }
 
+// Demo account: /login redirects when logged in, so its data is reset from here too
+const { data: demo } = await useFetch<{ enabled: boolean }>('/api/auth/demo')
+const canResetDemo = computed(() => demo.value?.enabled && profile.value?.id === 'demo-user')
+const isResettingDemo = ref(false)
+
+async function resetDemo() {
+  isResettingDemo.value = true
+  try {
+    await $fetch('/api/auth/demo', { method: 'POST', body: { reset: true } })
+    toast.add({ title: 'Données démo réinitialisées', color: 'success' })
+  } catch (err: any) {
+    toast.add({ title: 'Réinitialisation impossible', description: err?.data?.message ?? err?.message, color: 'error' })
+  } finally {
+    isResettingDemo.value = false
+  }
+}
+
 // Logout
 async function logout() {
   await clear()
@@ -381,6 +398,20 @@ async function logout() {
     <section class="space-y-2">
       <p class="text-xs text-zinc-500 uppercase tracking-wide font-medium px-1">Données</p>
       <UCard class="bg-zinc-900 border border-zinc-800 divide-y divide-zinc-800">
+        <NuxtLink to="/exercises" class="flex items-center justify-between py-3 px-1 hover:bg-zinc-800/50 rounded transition">
+          <div class="flex items-center gap-3">
+            <UIcon name="i-lucide-dumbbell" class="text-zinc-400" />
+            <span class="text-white text-sm">Gérer les exercices</span>
+          </div>
+          <UIcon name="i-lucide-chevron-right" class="text-zinc-600" />
+        </NuxtLink>
+        <NuxtLink to="/exercises/review" class="flex items-center justify-between py-3 px-1 hover:bg-zinc-800/50 rounded transition">
+          <div class="flex items-center gap-3">
+            <UIcon name="i-lucide-list-checks" class="text-zinc-400" />
+            <span class="text-white text-sm">Vérifier et corriger les données</span>
+          </div>
+          <UIcon name="i-lucide-chevron-right" class="text-zinc-600" />
+        </NuxtLink>
         <NuxtLink to="/import" class="flex items-center justify-between py-3 px-1 hover:bg-zinc-800/50 rounded transition">
           <div class="flex items-center gap-3">
             <UIcon name="i-lucide-upload" class="text-zinc-400" />
@@ -397,6 +428,18 @@ async function logout() {
         </div>
       </UCard>
     </section>
+
+    <UButton
+      v-if="canResetDemo"
+      block
+      color="warning"
+      variant="soft"
+      icon="i-lucide-flask-conical"
+      :loading="isResettingDemo"
+      @click="resetDemo"
+    >
+      Réinitialiser les données démo
+    </UButton>
 
     <!-- Logout -->
     <UButton

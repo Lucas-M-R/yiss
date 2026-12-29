@@ -55,13 +55,25 @@ const EXERCISES = {
   squat: { name: 'Squat', category: 'strength', base: 80, partnerBase: 55 },
   deadlift: { name: 'Soulevé de terre', category: 'strength', base: 100, partnerBase: 70 },
   lunges: { name: 'Fentes', category: 'strength', base: 20, partnerBase: 14 },
-  rower: { name: 'Rameur', category: 'cardio', base: 0, partnerBase: 0 }
+  rower: { name: 'Rameur', category: 'cardio', base: 0, partnerBase: 0 },
+  // The same exercise under two names, to try merging
+  thrust: { name: 'Hip thrust barre', category: 'strength', base: 90, partnerBase: 60 },
+  thrustTypo: { name: 'Hip trust', category: 'strength', base: 90, partnerBase: 60 }
 } as const
 type ExerciseKey = keyof typeof EXERCISES
 
 const UPPER: ExerciseKey[] = ['bench', 'row', 'ohp', 'curl']
-const LOWER: ExerciseKey[] = ['squat', 'deadlift', 'lunges', 'rower']
+const LOWER: ExerciseKey[] = ['squat', 'deadlift', 'lunges', 'rower', 'thrust']
 const WEEKS_OF_HISTORY = 6
+
+// Typical input mistakes of the demo user, to try /exercises/review
+function withMistakes(key: ExerciseKey, week: number, setNumber: number, weight: number): number | null {
+  if (key === 'bench' && week === 3) return (weight - 20) / 2 // one side of the bar
+  if (key === 'deadlift' && week === 3) return weight - 20 // plates without the bar
+  if (key === 'squat' && week === 2 && setNumber === 2) return weight * 10 // typo
+  if (key === 'row' && week === 4 && setNumber === 3) return null // not filled in
+  return weight
+}
 
 // Global exercises are reused when they exist; missing ones are created for the demo user
 async function resolveExercises(supabase: Db) {
@@ -106,7 +118,7 @@ async function seedDemoData(supabase: Db) {
   const plans: { date: string; dayId: string; exercises: ExerciseKey[]; week: number | null; notes: string | null }[] = []
   for (let week = WEEKS_OF_HISTORY; week >= 1; week--) {
     plans.push({ date: isoDate(-7 * week), dayId: upperDayId, exercises: UPPER, week: WEEKS_OF_HISTORY - week, notes: null })
-    plans.push({ date: isoDate(-7 * week + 3), dayId: lowerDayId, exercises: LOWER, week: WEEKS_OF_HISTORY - week, notes: week === 1 ? 'Bonne séance, squat facile' : null })
+    plans.push({ date: isoDate(-7 * week + 3), dayId: lowerDayId, exercises: week > 3 ? LOWER.map(k => k === 'thrust' ? 'thrustTypo' : k) : LOWER, week: WEEKS_OF_HISTORY - week, notes: week === 1 ? 'Bonne séance, squat facile' : null })
   }
   plans.push({ date: isoDate(0), dayId: upperDayId, exercises: UPPER, week: null, notes: null })
 
@@ -140,7 +152,7 @@ async function seedDemoData(supabase: Db) {
       }
       const isMe = userId === DEMO_USER_ID
       const weight = (isMe ? ex.base : ex.partnerBase) + plan.week! * (isMe ? 2.5 : 1.25)
-      return { session_exercise_id: se.id, user_id: userId, set_number: setNumber, reps: 10 - setNumber, weight_kg: weight, duration_sec: null, rest_sec: null }
+      return { session_exercise_id: se.id, user_id: userId, set_number: setNumber, reps: 10 - setNumber, weight_kg: isMe ? withMistakes(key, plan.week!, setNumber, weight) : weight, duration_sec: null, rest_sec: null }
     }))
   })
   check(await supabase.from('session_sets').insert(sets), 'séries')
