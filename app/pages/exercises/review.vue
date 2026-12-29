@@ -49,6 +49,11 @@ async function saveSet(change: SetChange) {
 
 // ── Duplicates ────────────────────────────────────────────────────────────────
 const duplicates = computed(() => findDuplicates(data.value?.exercises ?? []))
+// The latest values of each person, to tell whether two names are the same exercise.
+// Entries come most recent first
+const lastEntries = (id: string) => (data.value?.users ?? []).flatMap(u =>
+  entriesByExercise.value.get(id)?.find(e => e.user_id === u.id && e.sets.some(hasValues)) ?? [])
+const hasValues = (s: ReviewSet) => s.reps != null || s.weight_kg != null || s.duration_sec != null
 const pendingMerge = ref<{ target: ReviewExercise; source: ReviewExercise } | null>(null)
 async function confirmMerge() {
   const m = pendingMerge.value
@@ -212,14 +217,23 @@ function describeChange(c: SetChange, entry: ReviewEntry) {
       <div v-else-if="tab === 'duplicates'" class="space-y-3">
         <p v-if="!duplicates.length" class="text-center text-sm text-zinc-500 py-8">Aucun intitulé en double.</p>
         <div v-for="pair in duplicates" :key="pair.map(e => e.id).join()" class="p-3 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
-          <p class="text-xs text-zinc-500">Lequel garder ?</p>
+          <p class="text-xs text-zinc-500">Lequel garder ? Compare les dernières séries : des charges très différentes peuvent indiquer un autre matériel.</p>
           <UButton
             v-for="(ex, i) in pair" :key="ex.id"
             block color="neutral" variant="soft" :disabled="busy"
             @click="pendingMerge = { target: ex, source: pair[1 - i]! }"
           >
-            <span class="flex-1 text-left truncate">{{ ex.name }}</span>
-            <span class="text-xs text-zinc-500">{{ sessionCount(ex.id) }} séance(s)</span>
+            <span class="flex-1 min-w-0 text-left space-y-1">
+              <span class="flex items-baseline gap-2">
+                <span class="flex-1 min-w-0 break-words">{{ ex.name }}</span>
+                <span class="text-xs text-zinc-500 flex-shrink-0">{{ sessionCount(ex.id) }} séance(s)</span>
+              </span>
+              <span v-if="loadHint(ex)" class="block text-xs font-normal text-zinc-500">{{ loadHint(ex) }}</span>
+              <span v-for="entry in lastEntries(ex.id)" :key="entry.user_id" class="block text-xs font-normal text-zinc-400">
+                {{ userName(entry.user_id) }}, {{ formatShortDate(entry.session_date) }} : <span class="text-zinc-200">{{ entry.sets.filter(hasValues).map(formatSet).join(' · ') }}</span>
+              </span>
+              <span v-if="!lastEntries(ex.id).length" class="block text-xs font-normal text-zinc-500">Aucune série saisie</span>
+            </span>
           </UButton>
         </div>
         <p class="text-xs text-zinc-500">Pour deux exercices aux noms très différents, ouvre la fiche de l’un puis « Fusionner ».</p>
