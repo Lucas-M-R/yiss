@@ -39,7 +39,7 @@ export interface SetChange extends SetValues {
   id: string
 }
 
-export type IssueKind = 'one_side' | 'both_dumbbells' | 'high' | 'low' | 'missing' | 'swapped' | 'category'
+export type IssueKind = 'one_side' | 'no_bar' | 'both_dumbbells' | 'high' | 'low' | 'missing' | 'swapped' | 'category'
 
 export interface ReviewIssue {
   key: string
@@ -48,6 +48,7 @@ export interface ReviewIssue {
   entry: ReviewEntry
   sets: ReviewSet[] // the suspicious sets
   fix: SetChange[] | null // null when the right value can't be guessed
+  unsure?: boolean // the fix has another likely explanation: never applied in bulk
 }
 
 // ── Load conventions ──────────────────────────────────────────────────────────
@@ -71,12 +72,24 @@ export function effectiveLoadType(ex: { name: string; load_type?: string | null 
 export function loadHint(ex: { name: string; category: string; load_type?: string | null; bar_weight_kg?: number }): string | null {
   if (ex.category === 'cardio') return null
   const type = effectiveLoadType(ex)
-  if (type === 'barbell') return `Total, barre incluse (${ex.bar_weight_kg ?? 20} kg)`
+  if (type === 'barbell') {
+    // A bar of 0 kg means that its weight is unknown: only the plates are counted
+    return ex.bar_weight_kg === 0 ? 'Disques des deux côtés, sans la barre' : `Total, barre incluse (${ex.bar_weight_kg ?? 20} kg)`
+  }
   if (type === 'dumbbell') return 'Poids d’un seul haltère'
   return null
 }
 
 const round = (n: number) => Math.round(n * 100) / 100
+
+// Plates of both sides noted without the bar: the gap is small enough to be a lighter
+// session, so both the previous and the next session must sit exactly one bar higher
+function looksWithoutBar(points: Point[], p: Point, bar: number): boolean {
+  const byDate = [...points].sort((a, b) => a.time - b.time)
+  const i = byDate.indexOf(p)
+  return [byDate[i - 1], byDate[i + 1]].every(o =>
+    o && Math.abs(o.time - p.time) <= NEIGHBOUR_DAYS * DAY && Math.abs(o.value - (p.value + bar)) <= 2.5)
+}
 
 export const sideToTotal = (weight: number, bar: number) => round(2 * weight + bar)
 
@@ -179,7 +192,7 @@ function strengthIssues(exercise: ReviewExercise, entries: ReviewEntry[]): Revie
       issues.push(issue(
         loadType === 'barbell' ? 'one_side' : 'both_dumbbells', p.entry, open,
         loadType === 'barbell'
-          ? `Sans doute un seul côté : 2 × ${p.value} + barre de ${bar} = ${convert(p.value)} kg`
+          ? `Sans doute un seul côté : 2 × ${p.value}${bar ? ` + barre de ${bar}` : ''} = ${convert(p.value)} kg`
           : `Sans doute les deux haltères additionnés : ${p.value} ÷ 2 = ${convert(p.value)} kg`,
         open.map(s => toChange(s, { weight_kg: convert(s.weight_kg!) }))
       ))
@@ -187,6 +200,20 @@ function strengthIssues(exercise: ReviewExercise, entries: ReviewEntry[]): Revie
   }
   // Compare what remains with the values as they will be once converted
   const fixedPoints = points.map(p => ({ ...p, value: converted.get(p) ?? p.value }))
+
+  if (loadType === 'barbell' && bar > 5) {
+    for (const p of fixedPoints) {
+      const open = p.entry.sets.filter(s => s.weight_kg && s.review_status !== 'ok')
+      const isOk = p.entry.sets.some(s => s.weight_kg === p.value && s.review_status === 'ok')
+      if (isOk || converted.has(points.find(o => o.entry === p.entry)!) || !looksWithoutBar(fixedPoints, p, bar)) continue
+      issues.push({
+        ...issue('no_bar', p.entry, open,
+          `Barre peut-être oubliée : ${p.value} + ${bar} = ${round(p.value + bar)} kg, comme les séances d’avant et d’après. Ou séance plus légère ?`,
+          open.map(s => toChange(s, { weight_kg: round(s.weight_kg! + bar) }))),
+        unsure: true
+      })
+    }
+  }
 
   // 2. Set by set
   for (const entry of entries) {

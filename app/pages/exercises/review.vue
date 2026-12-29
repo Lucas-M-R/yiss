@@ -21,7 +21,7 @@ const sessionCount = (id: string) => new Set(entriesByExercise.value.get(id)?.ma
 const groups = computed(() => (data.value?.exercises ?? [])
   .map((exercise) => {
     const issues = detectIssues(exercise, entriesByExercise.value.get(exercise.id) ?? [])
-    return { exercise, issues, fixes: issues.flatMap(i => i.fix ?? []) }
+    return { exercise, issues, fixes: issues.flatMap(i => i.unsure ? [] : i.fix ?? []) }
   })
   .filter(g => g.issues.length))
 const issueCount = computed(() => groups.value.reduce((n, g) => n + g.issues.length, 0))

@@ -118,7 +118,7 @@ NUXT_OAUTH_GOOGLE_CLIENT_SECRET=
 
 ### Conventions de charge
 
-- `exercises.load_type` : `barbell` = poids **total, barre incluse** (`bar_weight_kg`, 20 par défaut) ; `dumbbell` = poids d'**un** haltère ; `other` = poids affiché ; `null` = supposé d'après le nom
+- `exercises.load_type` : `barbell` = poids **total, barre incluse** (`bar_weight_kg`, 20 par défaut ; 0 = poids inconnu, on note seulement les disques des deux côtés) ; `dumbbell` = poids d'**un** haltère ; `other` = poids affiché ; `null` = supposé d'après le nom
 - `session_sets.review_status` : `ok` = valeur confirmée ; `excluded` = gardée mais hors de `exercise_stats`. Remis à `null` par un trigger quand la série est ressaisie
 - PostgREST plafonne chaque réponse à 1000 lignes sans erreur : passer par `fetchAll` (`server/utils/duo.ts`) pour lire un historique
 - `create or replace view exercise_stats` efface `security_invoker` : le remettre à chaque fois

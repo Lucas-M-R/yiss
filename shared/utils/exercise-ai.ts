@@ -37,7 +37,7 @@ export function buildAiPrompt(exercises: ReviewExercise[], entries: ReviewEntry[
   return `Tu nettoies l'historique de musculation de deux personnes (A et B, dernière lettre de la référence de ligne).
 
 Conventions voulues :
-- barbell (barre) : poids TOTAL, barre incluse. Erreur fréquente : un seul côté noté. Ex. 50 noté au lieu de 2×50+20 = 120.
+- barbell (barre) : poids TOTAL, barre incluse. Erreur fréquente : un seul côté noté. Ex. 50 noté au lieu de 2×50+20 = 120. Autre erreur : les disques des deux côtés sans la barre (100 au lieu de 120). Si la barre est à 0 kg, son poids est inconnu : le total voulu est celui des disques seuls, des deux côtés.
 - dumbbell (haltères) : poids d'UN haltère. Erreur fréquente : les deux additionnés.
 - other : poids affiché (machine, poulie, lest).
 
@@ -55,7 +55,7 @@ Réponds UNIQUEMENT avec ce JSON, sans les éléments qui ne changent pas :
   "series": [{ "ref": "L…", "avant": [50, 50, 50], "action": "…", "serie": 1, "reps": 10, "kg": 120, "raison": "…" }]
 }
 - "avant" est obligatoire : recopie les kg de toutes les séries de la ligne, null pour "?" ou une durée.
-- "action" : "un_cote_vers_total" (2×kg + barre), "diviser_par_2", "exclure" (fausse mais irrécupérable), ou "valeurs" (avec reps et/ou kg).
+- "action" : "un_cote_vers_total" (2×kg + barre), "ajouter_barre" (kg + barre), "diviser_par_2", "exclure" (fausse mais irrécupérable), ou "valeurs" (avec reps et/ou kg).
 - "serie" : numéro de la série dans la ligne en partant de 1 ; à omettre pour viser toute la ligne, obligatoire avec "valeurs".
 - "nom", "categorie" et "charge" sont optionnels : ne mets que ce qui change.
 
@@ -142,6 +142,7 @@ export function parseAiReply(text: string, exercises: ReviewExercise[], entries:
       .map(({ set_number: _, ...s }) => ({ ...s, weight_kg: fn(s.weight_kg!), review_status: null }))
     let changes: SetChange[] = []
     if (item.action === 'un_cote_vers_total') changes = convert(w => sideToTotal(w, exercise.bar_weight_kg))
+    else if (item.action === 'ajouter_barre' && exercise.bar_weight_kg > 0) changes = convert(w => Math.round((w + exercise.bar_weight_kg) * 100) / 100)
     else if (item.action === 'diviser_par_2') changes = convert(w => Math.round(w * 50) / 100)
     else if (item.action === 'exclure') changes = sets.map(({ set_number: _, ...s }) => ({ ...s, review_status: 'excluded' }))
     else if (item.action === 'valeurs' && item.serie != null) {

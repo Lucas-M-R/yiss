@@ -20,7 +20,7 @@ const items = computed(() => {
   <UFormField label="Charge à noter" help="Rappelée pendant la séance. La changer ne modifie pas les séries déjà saisies.">
     <USelect v-model="loadType" :items="items" value-key="value" class="w-full" />
   </UFormField>
-  <UFormField v-if="effectiveLoadType({ name, load_type: loadType }) === 'barbell'" label="Poids de la barre (kg)">
+  <UFormField v-if="effectiveLoadType({ name, load_type: loadType }) === 'barbell'" label="Poids de la barre (kg)" help="0 si tu ne le connais pas : note alors seulement les disques, des deux côtés.">
     <UInputNumber v-model="barWeight" :min="0" :max="100" :step="0.5" class="w-36" />
   </UFormField>
 </template>
