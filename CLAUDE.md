@@ -106,6 +106,7 @@ NUXT_OAUTH_GOOGLE_CLIENT_SECRET=
 - Connexion Supabase établie (credentials dans .env)
 - Structure complète des pages et API
 - Migration Supabase appliquée : colonne `password_hash` dans la table `users`
+- Migration Supabase appliquée : `005_keep_review_status.sql` (une correction garde le statut validé)
 
 ### Ce qui reste à faire / bugs connus
 
@@ -115,7 +116,6 @@ NUXT_OAUTH_GOOGLE_CLIENT_SECRET=
 4. **Domaine Resend** — En mode test, les emails ne sont envoyés qu'à l'adresse vérifiée dans Resend. Il faut vérifier un domaine pour envoyer à n'importe quelle adresse.
 5. **Migration `003_enable_rls.sql` à appliquer** — Active RLS sur toutes les tables (alertes du Security Advisor Supabase). À exécuter dans le SQL Editor ; vérifier avant que `NUXT_SUPABASE_SERVICE_KEY` est bien la clé `service_role`, sinon l'app ne voit plus aucune donnée.
 6. **Migration `004_exercise_review.sql` à appliquer** — Sans elle, `/exercises/review` et `/exercises/[id]` affichent un message d'erreur ; le reste de l'app fonctionne.
-7. **Migration `005_keep_review_status.sql` à appliquer** — Sans elle, recorriger une série déjà validée lui fait perdre sa validation ; le reste fonctionne.
 
 ### Conventions de charge
 
