@@ -1,6 +1,7 @@
 import { useSupabaseClient } from '../../utils/supabase'
 import { requireRouterParam } from '../../utils/params'
 import { dbError, getEditableExercises } from '../../utils/duo'
+import { isLoadType } from '~~/shared/utils/exercise-review'
 import type { TablesUpdate } from '~~/shared/types/database.types'
 
 export default defineEventHandler(async (event) => {
@@ -28,7 +29,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (body?.load_type !== undefined) {
-    if (![null, 'barbell', 'dumbbell', 'other'].includes(body.load_type)) throw createError({ statusCode: 400, message: 'Type de charge invalide' })
+    if (body.load_type !== null && !isLoadType(body.load_type)) throw createError({ statusCode: 400, message: 'Matériel invalide' })
     updates.load_type = body.load_type
   }
 

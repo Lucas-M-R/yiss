@@ -12,10 +12,22 @@ const toast = useToast()
 const { data: exercises, refresh } = await useFetch('/api/exercises')
 
 const search = ref('')
+const equipment = ref<LoadType | 'all' | 'unconfirmed'>('all')
+
+function hasEquipment(e: any, value: typeof equipment.value) {
+  if (value === 'all') return true
+  if (e.category === 'cardio') return false
+  return value === 'unconfirmed' ? !e.load_type : effectiveLoadType(e) === value
+}
+const equipmentOptions = computed(() => [
+  { label: 'Tout le matériel', value: 'all' as const },
+  ...[...LOAD_TYPES, { label: 'À confirmer', value: 'unconfirmed' as const }]
+    .map(t => ({ label: `${t.label} (${(exercises.value ?? []).filter(e => hasEquipment(e, t.value)).length})`, value: t.value }))
+])
 
 const filtered = computed(() => {
   if (!exercises.value) return []
-  return exercises.value.filter((e: any) => matchesSearch(e.name, search.value))
+  return exercises.value.filter((e: any) => matchesSearch(e.name, search.value) && hasEquipment(e, equipment.value))
 })
 
 const byCategory = computed(() => {
@@ -26,6 +38,14 @@ const byCategory = computed(() => {
   }
   return groups
 })
+
+function equipmentLabel(ex: any) {
+  if (ex.category === 'cardio') return null
+  const type = effectiveLoadType(ex)
+  if (!type) return 'Matériel à préciser'
+  const bar = type === 'barbell' ? (ex.bar_weight_kg === 0 ? ', sans compter la barre' : ` de ${ex.bar_weight_kg ?? 20} kg`) : ''
+  return `${loadTypeLabel(type)}${bar}${ex.load_type ? '' : ' (supposé)'}`
+}
 
 const categoryLabel: Record<string, string> = {
   strength: 'Force',
@@ -134,6 +154,7 @@ async function deleteExercise(id: string) {
       icon="i-lucide-search"
       class="w-full"
     />
+    <USelect v-model="equipment" :items="equipmentOptions" value-key="value" aria-label="Matériel" class="w-full" />
 
     <!-- List grouped by category -->
     <div v-if="exercises" class="space-y-6">
@@ -150,7 +171,7 @@ async function deleteExercise(id: string) {
             >
               <NuxtLink :to="`/exercises/${ex.id}`" class="flex-1 min-w-0">
                 <span class="block font-medium text-white truncate">{{ ex.name }}</span>
-                <span v-if="loadHint(ex)" class="block text-xs text-zinc-500 truncate">{{ loadHint(ex) }}</span>
+                <span v-if="equipmentLabel(ex)" class="block text-xs text-zinc-500 truncate">{{ equipmentLabel(ex) }}</span>
               </NuxtLink>
               <div class="flex items-center gap-1 flex-shrink-0">
                 <UButton

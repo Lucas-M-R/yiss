@@ -48,7 +48,7 @@ function save(status: ReviewStatus) {
             <UInputNumber v-model="reps" :min="0" :max="1000" class="w-full" />
           </UFormField>
           <UFormField label="Charge (kg)" class="flex-1">
-            <UInputNumber v-model="weight" :min="0" :max="1000" :step="0.5" :step-snapping="false" class="w-full" />
+            <UInputNumber v-model="weight" :min="-200" :max="1000" :step="0.5" :step-snapping="false" class="w-full" />
           </UFormField>
         </div>
         <div v-if="showDuration" class="flex gap-3">

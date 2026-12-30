@@ -200,13 +200,14 @@ revoke all on all tables in schema public from anon, authenticated;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 
 -- =============================================================================
--- GESTION DES EXERCICES (= migrations/004_exercise_review.sql et 005_keep_review_status.sql)
+-- GESTION DES EXERCICES (= migrations 004 à 007)
 -- =============================================================================
 -- Convention de saisie de la charge :
 --   barbell  = poids total, barre incluse   dumbbell = poids d'UN haltère
---   other    = poids affiché (machine, poulie, lest…)   null = pas encore précisé
+--   cable, machine, other = poids affiché            null = supposé d'après le nom
+--   bodyweight = lest (0 = rien, négatif = aide d'un élastique)
 alter table public.exercises add column if not exists load_type text
-  check (load_type in ('barbell', 'dumbbell', 'other'));
+  check (load_type in ('barbell', 'dumbbell', 'cable', 'machine', 'bodyweight', 'other'));
 alter table public.exercises add column if not exists bar_weight_kg numeric(5,2) not null default 20
   check (bar_weight_kg >= 0);
 
@@ -239,7 +240,7 @@ select
   e.name      as exercise_name,
   s.session_date,
   max(ss.weight_kg)                                        as max_weight,
-  sum(ss.reps * ss.weight_kg)                              as volume,
+  sum(ss.reps * greatest(ss.weight_kg, 0))                 as volume,
   count(*)                                                 as total_sets,
   sum(ss.reps)                                             as total_reps,
   bool_or(se.is_superset)                                  as is_superset

@@ -2,7 +2,7 @@
 // loads noted with another convention, and near-duplicate names.
 // Pure functions, shared by the review pages and the AI prompt.
 
-export type LoadType = 'barbell' | 'dumbbell' | 'other'
+export type LoadType = 'barbell' | 'dumbbell' | 'cable' | 'machine' | 'bodyweight' | 'other'
 export type ReviewStatus = 'ok' | 'excluded' | null
 
 export interface ReviewExercise {
@@ -66,20 +66,39 @@ export function matchesSearch(name: string, search: string): boolean {
   return normalizeName(search).split(' ').every(word => target.includes(word)) || areSimilarNames(name, search)
 }
 
+// What the exercise is done with, which tells how its load is noted
+export const LOAD_TYPES: { value: LoadType; label: string; note: string }[] = [
+  { value: 'barbell', label: 'Barre', note: 'total, barre incluse' },
+  { value: 'dumbbell', label: 'Haltères', note: 'poids d’un seul' },
+  { value: 'cable', label: 'Poulie', note: 'poids affiché' },
+  { value: 'machine', label: 'Machine', note: 'poids affiché, ou disques des deux côtés' },
+  { value: 'bodyweight', label: 'Poids du corps', note: 'lest, ou négatif avec élastique' },
+  { value: 'other', label: 'Autre', note: 'poids affiché' }
+]
+export const isLoadType = (v: unknown): v is LoadType => LOAD_TYPES.some(t => t.value === v)
+export const loadTypeLabel = (type: LoadType) => LOAD_TYPES.find(t => t.value === type)!.label
+
 export function guessLoadType(name: string): LoadType | null {
   const n = normalizeName(name)
   if (/haltere|dumbbell|\bdb\b/.test(n)) return 'dumbbell'
-  if (/machine|poulie|smith|presse|leg press|leg curl|leg extension|tirage|cable|traction|\bdips?\b|pompe|gainage|kettlebell/.test(n)) return 'other'
+  if (/poulie|cable|corde/.test(n)) return 'cable'
+  if (/machine|smith|presse|leg press|leg curl|leg extension|(chest|shoulder) press|pec deck/.test(n)) return 'machine'
+  if (/kettlebell/.test(n)) return 'other'
+  if (/traction|pull up|chin up|muscle up|pompe|push up|\bdips?\b|suspendu|gainage|planche|\bl sit\b|front lever|dead hang|pistol/.test(n)) {
+    return /assis/.test(n) ? 'machine' : 'bodyweight'
+  }
+  if (/tirage/.test(n)) return 'cable'
   // Dumbbell, kettlebell, bar or machine: the name alone doesn't tell
   if (/bulgar|goblet|gobelet|hack/.test(n) && !/barre|barbell/.test(n)) return null
   if (/barre|barbell|squat|souleve de terre|deadlift|developpe (couche|militaire)|bench press|hip thrust/.test(n)) return 'barbell'
   return null
 }
 
-// No load is the body weight, and a negative one the help of a band: both are normal there
-function isBodyweight(name: string): boolean {
-  const n = normalizeName(name)
-  return /traction|pull up|chin up|pompe|push up|\bdips?\b|abdos?|suspendu|muscle up/.test(n) && !/machine|poulie|assis/.test(n)
+// No load is the body weight, and a negative one the help of a band: both are normal there.
+// "other" was the only choice for these exercises at first.
+// Phones only offer the minus key without inputmode="decimal"
+export function isBodyweight(ex: { name: string; load_type?: string | null }): boolean {
+  return effectiveLoadType(ex) === 'bodyweight' || (ex.load_type === 'other' && guessLoadType(ex.name) === 'bodyweight')
 }
 
 export function effectiveLoadType(ex: { name: string; load_type?: string | null }): LoadType | null {
@@ -95,6 +114,7 @@ export function loadHint(ex: { name: string; category: string; load_type?: strin
     return (ex.bar_weight_kg === 0 ? 'Disques des deux côtés, sans la barre' : `Total, barre incluse (${ex.bar_weight_kg ?? 20} kg)`) + guessed
   }
   if (type === 'dumbbell') return `Poids d’un seul haltère${guessed}`
+  if (type === 'bodyweight') return `Lest, ou négatif avec élastique${guessed}`
   return null
 }
 
@@ -201,7 +221,7 @@ function strengthIssues(exercise: ReviewExercise, entries: ReviewEntry[]): Revie
   const allSets = entries.flatMap(e => e.sets)
   const repsValues = allSets.filter(s => s.reps).map(s => s.reps!)
   const usualReps = repsValues.length ? median(repsValues) : 0
-  const bodyweight = isBodyweight(exercise.name)
+  const bodyweight = isBodyweight(exercise)
   const usuallyLoaded = !bodyweight && allSets.filter(s => s.weight_kg).length > repsValues.length / 2
 
   // 1. Whole sessions noted with the other convention
@@ -398,10 +418,12 @@ export function areSimilarNames(a: string, b: string): boolean {
   return [...left, ...right].every(t => t === 'barre')
 }
 
-// Barbell and dumbbell versions are two exercises, unless they have the very same name
+// Two exercises with other equipment are not the same, unless they have the very same name.
+// "other" says little: only a bar or dumbbells rule it out
 function differentLoads(a: { name: string; load_type?: string | null }, b: { name: string; load_type?: string | null }): boolean {
   const [left, right] = [effectiveLoadType(a), effectiveLoadType(b)]
-  return !!left && !!right && left !== right && normalizeName(a.name) !== normalizeName(b.name)
+  const vague = [left, right].includes('other') && ![left, right].some(t => t === 'barbell' || t === 'dumbbell')
+  return !!left && !!right && left !== right && !vague && normalizeName(a.name) !== normalizeName(b.name)
 }
 
 export function findDuplicates<T extends { id: string; name: string; category: string; load_type?: string | null }>(exercises: T[]): [T, T][] {

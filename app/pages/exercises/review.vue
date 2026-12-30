@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LoadType, ReviewEntry, ReviewExercise, ReviewIssue, ReviewSet, SetChange } from '~~/shared/utils/exercise-review'
+import type { ReviewEntry, ReviewExercise, ReviewIssue, ReviewSet, SetChange } from '~~/shared/utils/exercise-review'
 import type { AiReply } from '~~/shared/utils/exercise-ai'
 
 definePageMeta({ layout: 'default', middleware: 'auth' })
@@ -29,12 +29,6 @@ const issueCount = computed(() => groups.value.reduce((n, g) => n + g.issues.len
 // Without the load type, sessions noted on one side only can't be told from real changes
 const untyped = computed(() => (data.value?.exercises ?? [])
   .filter(e => e.category !== 'cardio' && !effectiveLoadType(e) && entriesByExercise.value.has(e.id)))
-
-const LOAD_TYPES: { label: string; value: LoadType }[] = [
-  { label: 'Barre', value: 'barbell' },
-  { label: 'Haltères', value: 'dumbbell' },
-  { label: 'Autre', value: 'other' }
-]
 
 function markAs(issue: ReviewIssue, status: 'ok' | 'excluded') {
   applyChanges(issue.sets.map(({ set_number: _, ...s }) => ({ ...s, review_status: status })))
@@ -128,8 +122,6 @@ async function applyReply() {
   else toast.add({ title: 'Propositions appliquées', color: 'success' })
 }
 
-const LOAD_LABEL = { barbell: 'barre', dumbbell: 'haltères', other: 'autre' }
-
 function describeChange(c: SetChange, entry: ReviewEntry) {
   const before = formatSet(entry.sets.find(s => s.id === c.id)!)
   return c.review_status === 'excluded' ? `${before} → exclue` : `${before} → ${formatSet(c)}`
@@ -162,10 +154,10 @@ function describeChange(c: SetChange, entry: ReviewEntry) {
       <!-- Issues -->
       <div v-if="tab === 'issues'" class="space-y-5">
         <div v-if="untyped.length" class="p-3 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
-          <p class="text-sm text-zinc-300">Précise le type de charge pour repérer les charges notées d’un seul côté :</p>
-          <div v-for="ex in untyped" :key="ex.id" class="flex items-center justify-between gap-2">
-            <span class="text-sm text-white truncate">{{ ex.name }}</span>
-            <div class="flex gap-1 flex-shrink-0">
+          <p class="text-sm text-zinc-300">Précise le matériel pour repérer les charges mal notées :</p>
+          <div v-for="ex in untyped" :key="ex.id" class="space-y-1">
+            <span class="block text-sm text-white truncate">{{ ex.name }}</span>
+            <div class="flex flex-wrap gap-1">
               <UButton
                 v-for="t in LOAD_TYPES" :key="t.value"
                 size="xs" color="neutral" variant="soft" :disabled="busy"
@@ -266,7 +258,7 @@ function describeChange(c: SetChange, entry: ReviewEntry) {
           <UCheckbox
             v-for="(e, i) in reply.exercises" :key="`e${i}`"
             :model-value="accepted.has(`e${i}`)"
-            :label="`${e.exercise.name} → ${[e.name, e.category && (e.category === 'cardio' ? 'cardio' : 'force'), e.load_type && `charge : ${LOAD_LABEL[e.load_type]}`].filter(Boolean).join(', ')}`"
+            :label="`${e.exercise.name} → ${[e.name, e.category && (e.category === 'cardio' ? 'cardio' : 'force'), e.load_type && `matériel : ${loadTypeLabel(e.load_type).toLowerCase()}`].filter(Boolean).join(', ')}`"
             :description="e.reason"
             @update:model-value="toggle(`e${i}`)"
           />

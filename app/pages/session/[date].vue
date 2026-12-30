@@ -1315,8 +1315,8 @@ function onCardioInput(
                   <td v-if="me" class="px-2 py-1.5 text-center">
                     <input
                       type="number"
-                      inputmode="decimal"
-                      min="0"
+                      :inputmode="isBodyweight(ex.exercise) ? undefined : 'decimal'"
+                      :min="isBodyweight(ex.exercise) ? undefined : 0"
                       step="0.5"
                       :value="getSet(ex.id, me.id, n)?.weight_kg ?? ''"
                       :placeholder="getLastSet(ex.id, me.id, n)?.weight_kg?.toString() ?? 'kg'"
@@ -1343,8 +1343,8 @@ function onCardioInput(
                   <td v-if="partner" class="px-2 py-1.5 text-center">
                     <input
                       type="number"
-                      inputmode="decimal"
-                      min="0"
+                      :inputmode="isBodyweight(ex.exercise) ? undefined : 'decimal'"
+                      :min="isBodyweight(ex.exercise) ? undefined : 0"
                       step="0.5"
                       :value="getSet(ex.id, partner.id, n)?.weight_kg ?? ''"
                       :placeholder="getLastSet(ex.id, partner.id, n)?.weight_kg?.toString() ?? 'kg'"

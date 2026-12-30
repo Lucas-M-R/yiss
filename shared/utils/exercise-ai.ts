@@ -1,5 +1,5 @@
 import type { LoadType, ReviewEntry, ReviewExercise, SetChange } from './exercise-review'
-import { detectIssues, effectiveLoadType, sideToTotal } from './exercise-review'
+import { detectIssues, effectiveLoadType, isLoadType, sideToTotal } from './exercise-review'
 
 // Round trip with a chat AI by copy and paste. References are derived from the ids, so
 // a reply still resolves after a page reload, and nothing personal leaves the app.
@@ -39,19 +39,20 @@ export function buildAiPrompt(exercises: ReviewExercise[], entries: ReviewEntry[
 Conventions voulues :
 - barbell (barre) : poids TOTAL, barre incluse. Erreur fréquente : un seul côté noté. Ex. 50 noté au lieu de 2×50+20 = 120. Autre erreur : les disques des deux côtés sans la barre (100 au lieu de 120). Si la barre est à 0 kg, son poids est inconnu : le total voulu est celui des disques seuls, des deux côtés.
 - dumbbell (haltères) : poids d'UN haltère. Erreur fréquente : les deux additionnés.
-- other : poids affiché (machine, poulie, lest).
+- cable (poulie) et machine : poids affiché, ou disques des deux côtés sur une machine à disques.
+- bodyweight (poids du corps) : lest seulement. 0 ou "?" = sans lest, charge négative = aide d'un élastique. Ce ne sont pas des erreurs.
+- other : poids affiché (kettlebell…).
 
 Chaque ligne = une séance, séries au format répétitions x kg, dans l'ordre. "?" = valeur manquante, ⚠ = ligne jugée suspecte par l'app (elle peut se tromper), (superset) = fait en superset : une charge plus légère y est normale.
-Tractions, pompes, dips : 0 ou "?" = poids du corps, une charge négative = aide d'un élastique. Ce ne sont pas des erreurs.
 
 Propose :
-1. des intitulés clairs et homogènes en français (matériel précisé s'il est connu), la catégorie et le type de charge ;
+1. des intitulés clairs et homogènes en français (matériel précisé s'il est connu), la catégorie et le matériel ("charge") ;
 2. les fusions d'exercices réellement identiques. Ne fusionne jamais barre et haltères, ni incliné et couché ;
 3. les lignes à corriger, en comparant chaque personne à elle-même et aux dates proches. Une progression, une décharge ou un échauffement ne sont pas des erreurs. Dans le doute, ne propose rien.
 
 Réponds UNIQUEMENT avec ce JSON, sans les éléments qui ne changent pas :
 {
-  "exercices": [{ "ref": "E…", "nom": "…", "categorie": "strength|cardio", "charge": "barbell|dumbbell|other", "raison": "…" }],
+  "exercices": [{ "ref": "E…", "nom": "…", "categorie": "strength|cardio", "charge": "barbell|dumbbell|cable|machine|bodyweight|other", "raison": "…" }],
   "fusions": [{ "garder": "E…", "supprimer": ["E…"], "raison": "…" }],
   "series": [{ "ref": "L…", "avant": [50, 50, 50], "action": "…", "serie": 1, "reps": 10, "kg": 120, "raison": "…" }]
 }
@@ -99,7 +100,7 @@ export function parseAiReply(text: string, exercises: ReviewExercise[], entries:
     const name = asText(item.nom)
     if (name && name !== exercise.name) change.name = name
     if ((item.categorie === 'strength' || item.categorie === 'cardio') && item.categorie !== exercise.category) change.category = item.categorie
-    if ((item.charge === 'barbell' || item.charge === 'dumbbell' || item.charge === 'other') && item.charge !== exercise.load_type) change.load_type = item.charge
+    if (isLoadType(item.charge) && item.charge !== exercise.load_type) change.load_type = item.charge
     if (change.name || change.category || change.load_type) reply.exercises.push(change)
   }
 
@@ -152,7 +153,7 @@ export function parseAiReply(text: string, exercises: ReviewExercise[], entries:
       const reps = item.reps ?? set.reps
       const kg = item.kg ?? set.weight_kg
       const valid = (v: unknown, max: number, min = 0) => v === null || (typeof v === 'number' && v >= min && v <= max)
-      if (valid(reps, 1000) && (reps === null || Number.isInteger(reps)) && valid(kg, 1000, Math.min(0, set.weight_kg ?? 0))) {
+      if (valid(reps, 1000) && (reps === null || Number.isInteger(reps)) && valid(kg, 1000, -200)) {
         changes = [{ ...set, reps: reps as number | null, weight_kg: kg as number | null, review_status: null }]
       }
     }

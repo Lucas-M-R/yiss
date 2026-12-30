@@ -1,6 +1,6 @@
 import { useSupabaseClient } from '../../utils/supabase'
 import { getVisibleExercises } from '../../utils/duo'
-import { normalizeName } from '~~/shared/utils/exercise-review'
+import { isLoadType, normalizeName } from '~~/shared/utils/exercise-review'
 
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
   }
   // 20 is the default of the column: not sent, so that creating works before migration 004
   const barWeight = bar !== undefined && bar !== 20 ? { bar_weight_kg: bar } : {}
-  const loadType = ['barbell', 'dumbbell', 'other'].includes(body.load_type) ? { load_type: body.load_type } : {}
+  const loadType = isLoadType(body.load_type) ? { load_type: body.load_type } : {}
   const { data, error } = await supabase
     .from('exercises')
     .insert({ name: body.name.trim(), category: body.category ?? 'strength', created_by: session.user.id, ...loadType, ...barWeight })
